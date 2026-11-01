@@ -305,13 +305,18 @@ def compute_all(
     # awards relevance the judgments contradict.
     if not expected_ids and expected_doc_ids and not judged_nonrelevant:
         target = {ref for ref in expected_doc_ids if ref}
-        # Keep misses visible to bpref's negative proxy. This id has no hierarchy
-        # delimiters and is absent from the targets, so it can only be a miss.
-        unmatched = "_"
-        while unmatched in target:
-            unmatched += "_"
+        # A document ref beside a section ref of the same document asks for that
+        # section. Keeping both left recall at 0.5 when the section was found.
+        target = {ref for ref in target if not any(t.startswith(ref + "::") for t in target)}
+        # Each miss keeps its own id, so bpref's negative proxy counts every miss.
+        # One shared id made the proxy set size 1, and any miss above a hit then
+        # zeroed that hit's term. The prefix has no "::" and starts no target.
+        prefix = "_"
+        while any(t.startswith(prefix) for t in target):
+            prefix += "_"
         ids_in_top_k = [
-            _match_source_ref(c.chunk_id, c.doc_id, target) or unmatched for c in retrieved
+            _match_source_ref(c.chunk_id, c.doc_id, target) or f"{prefix}{i}"
+            for i, c in enumerate(retrieved)
         ]
         fallback = True
     else:

@@ -465,7 +465,12 @@ def _lab_sample_suffix(run: dict) -> str:
         # `!=` and not `<`. A run that scored MORE questions than its manifest
         # names is not the manifest's sample either, and reading it as whole
         # averaged it with a run that was.
-        if expected is None or scored != expected:
+        # A question with no ground truth is in the manifest but never in a mean.
+        # It is part of the sample, so a run that scored the rest is whole.
+        unscored = run.get("unscored")
+        if not isinstance(unscored, int) or isinstance(unscored, bool) or unscored < 0:
+            unscored = 0
+        if expected is None or scored + unscored != expected:
             parts.append(f"partial-{scored}-{digest}")
     return ("-" + "-".join(parts)) if parts else ""
 

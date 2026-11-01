@@ -562,6 +562,8 @@ async def run_retriever_lab(
         console.print(
             f"[red]No questions were selected; incomplete run written to {results_dir}/[/red]"
         )
+    elif not scored:
+        console.print(f"Run {run_id} written to {results_dir}/ with no scored question.")
     else:
         console.print(f"[green]Run {run_id} written to {results_dir}/[/green]")
     if run_error is not None or floor_violation or _exit_code:
@@ -751,8 +753,11 @@ async def _run_corpora_loop(
                     if not trace.retrieved:
                         per_strategy_empty[s.name] += 1
                     row = _row(q, trace, metrics)
-                    for cls, n in row["match_classes"].items():
-                        per_strategy_classes[s.name][cls] += n
+                    # An unscored question has no labels, so every chunk it
+                    # retrieved would count as "unmapped" and inflate the tally.
+                    if _match_level(q) != "unscored":
+                        for cls, n in row["match_classes"].items():
+                            per_strategy_classes[s.name][cls] += n
                     per_question_rows.append(row)
                 if live is not None:
                     live.update(_build_table(title, top_k, strategies, per_strategy_rows))
