@@ -344,7 +344,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
         # strategy with no witness at all.
         ids.setdefault(pair, [])
         distinct.setdefault(pair, set())
-        if row.get("execution_error") is not None:
+        if row.get("execution_error") is not None or row.get("match_level") == "unscored":
             continue
         qid = row.get("question_id")
         # `str()` maps null to "None", the same text a real id of "None" gives,
@@ -353,7 +353,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
             unidentified.add(pair)
         ids[pair].append(json.dumps(qid))
         distinct[pair].add(json.dumps(qid))
-    # The count stays over every non-error row, so two files that grouped
+    # The count stays over every scored row, so two files that grouped
     # together still do. A repeated id is a separate fact: one question stood in
     # for another, and the sample is not the size the file claims.
     return {

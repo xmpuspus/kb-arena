@@ -187,7 +187,10 @@ class AgenticStrategy(Strategy):
 
             context = "\n\n---\n\n".join(c.content for c in collected.values())
             judge_resp = await llm.generate(
-                query=question, context=context, system_prompt=JUDGE_SYSTEM_PROMPT
+                query=question,
+                context=context,
+                system_prompt=JUDGE_SYSTEM_PROMPT,
+                purpose="retrieval",
             )
             llm_calls_used += 1
             spent_tokens += judge_resp.total_tokens
@@ -205,14 +208,22 @@ class AgenticStrategy(Strategy):
         for i, chunk in enumerate(ranked):
             chunk.rank = i + 1
         trace = RetrievalTrace(
-            query=question, retrieved=ranked, latency_ms=retrieval_ms, top_k=top_k
+            query=question,
+            retrieved=ranked,
+            latency_ms=retrieval_ms,
+            top_k=top_k,
+            retrieval_tokens=spent_tokens,
+            retrieval_cost_usd=spent_cost,
         )
         sources = list(dict.fromkeys(c.doc_id for c in ranked if c.doc_id))
 
         context = "\n\n---\n\n".join(c.content for c in ranked)
         gen_t0 = time.perf_counter()
         resp = await llm.generate(
-            query=question, context=context, system_prompt=ANSWER_SYSTEM_PROMPT
+            query=question,
+            context=context,
+            system_prompt=ANSWER_SYSTEM_PROMPT,
+            purpose="answer",
         )
         llm_calls_used += 1
         gen_ms = (time.perf_counter() - gen_t0) * 1000

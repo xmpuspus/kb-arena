@@ -162,6 +162,7 @@ async def _generate_summaries(root: TreeNode, llm) -> int:
                     query=f"Summarize this section titled '{node.title}':",
                     context=node.content[:4000],
                     system_prompt=_SUMMARIZE_SYSTEM,
+                    purpose="retrieval",
                     max_tokens=150,
                 )
                 node.summary = resp.text.strip()
@@ -178,6 +179,7 @@ async def _generate_summaries(root: TreeNode, llm) -> int:
                     query=f"Summarize the parent section '{node.title}' from its children:",
                     context=child_descriptions,
                     system_prompt=_SUMMARIZE_PARENT_SYSTEM,
+                    purpose="retrieval",
                     max_tokens=150,
                 )
                 node.summary = resp.text.strip()
@@ -221,6 +223,7 @@ async def _beam_traverse(
         query=prompt,
         context="",
         system_prompt=system,
+        purpose="retrieval",
         max_tokens=50,
     )
     level_cost = resp.cost_usd
@@ -443,6 +446,7 @@ class PageIndexStrategy(Strategy):
             query=question,
             context=context,
             system_prompt=_ANSWER_SYSTEM,
+            purpose="answer",
         )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 

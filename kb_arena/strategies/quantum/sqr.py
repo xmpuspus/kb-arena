@@ -179,6 +179,7 @@ class SQRStrategy(Strategy):
         resp = await llm.generate(
             query=question,
             context=context,
+            purpose="answer",
             system_prompt=(
                 "You are a documentation assistant. Answer using only the context below."
             ),

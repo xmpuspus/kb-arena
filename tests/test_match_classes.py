@@ -20,7 +20,18 @@ def test_match_class_names_the_kind_of_match():
 def test_doc_level_fallback_is_its_own_class():
     expected = {"doc"}
     assert match_class("doc::sec", expected, doc_level=True, doc_id="doc") == "doc"
+    assert match_class("", expected, doc_level=True, doc_id="doc") == "doc"
     assert match_class("doc::sec", expected, doc_level=True, doc_id="another") == "unmapped"
+
+
+def test_section_fallback_names_strict_and_parent_hits():
+    expected = {"doc::sec"}
+    assert match_class("doc::sec", expected, doc_level=True, doc_id="doc") == "strict"
+    assert match_class("graph:doc::sec::0", expected, doc_level=True, doc_id="doc") == "parent"
+    assert match_class("doc::sibling", expected, doc_level=True, doc_id="doc") == "unmapped"
+    assert match_class("", {""}) == "unmapped"
+    assert match_class("graph:", {""}) == "unmapped"
+    assert match_class("::section", {""}) == "unmapped"
 
 
 def test_counts_cover_every_class_and_the_strict_share_is_honest():

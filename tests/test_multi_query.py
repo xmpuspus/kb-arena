@@ -109,6 +109,8 @@ async def test_multi_query_retrieves_once_per_subquery_and_fuses_with_rrf(
     # rewrite (30) + sub one (15) + sub two (12) + final generation (70)
     assert result.tokens_used == 30 + 15 + 12 + 70
     assert result.cost_usd == pytest.approx(0.0004 + 0.0002 + 0.0001 + 0.0009)
+    assert result.retrieval.retrieval_tokens == 30
+    assert result.retrieval.retrieval_cost_usd == pytest.approx(0.0004)
 
 
 @pytest.mark.asyncio

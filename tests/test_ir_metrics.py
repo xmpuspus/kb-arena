@@ -9,6 +9,7 @@ import pytest
 from kb_arena.benchmark.ir_metrics import (
     compute_all,
     hit_at_k,
+    match_class,
     mrr,
     ndcg_at_k,
     precision_at_k,
@@ -219,3 +220,68 @@ def test_hierarchical_ndcg_dedupes_per_expected():
     metrics = compute_all(retrieved, expected_ids={"doc::sec"}, k=3)
     # NDCG should be 1.0 — single expected matched at rank 1 with IDCG also rank 1
     assert metrics.ndcg_at_k == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("chunk_id", "doc_id", "reference", "hit"),
+    [
+        ("", "", "", 0),
+        ("", "doc", "doc", 1),
+        ("doc::section", "doc", "", 0),
+        ("doc::section::0", "doc", "doc::sect", 0),
+        ("document::section", "document", "doc", 0),
+        ("doc::section", "different", "doc", 0),
+        ("graph:doc::section", "doc", "doc::section", 1),
+        ("graph:doc::section::0", "doc", "graph:doc::section", 1),
+        ("graph:doc::other", "doc", "doc::section", 0),
+        ("unknown:doc::section", "doc", "doc::section", 0),
+        ("doc::section" + "::part" * 500, "doc", "doc::section", 1),
+    ],
+)
+def test_source_reference_fallback_respects_id_boundaries(chunk_id, doc_id, reference, hit):
+    metrics = compute_all(
+        [_chunk(chunk_id, doc_id)], expected_ids=set(), expected_doc_ids={reference}
+    )
+    assert metrics.hit_at_k == hit
+    for name in (
+        "recall_at_k",
+        "precision_at_k",
+        "mrr",
+        "ndcg_at_k",
+        "average_precision",
+        "r_precision",
+        "bpref",
+    ):
+        assert 0 <= getattr(metrics, name) <= 1
+
+
+def test_source_reference_fallback_deduplicates_section_descendants():
+    metrics = compute_all(
+        [_chunk("doc::section::0", "doc"), _chunk("doc::section::1", "doc", rank=2)],
+        expected_ids=set(),
+        expected_doc_ids={"doc::section"},
+    )
+    assert metrics.hits == ["doc::section"]
+    assert metrics.ndcg_at_k == 1.0
+    assert metrics.average_precision == 1.0
+
+
+@pytest.mark.parametrize("reference", ["doc", "doc::section", "_"])
+def test_source_fallback_keeps_misses_in_the_bpref_proxy(reference):
+    doc_id = reference.split("::", 1)[0]
+    metrics = compute_all(
+        [_chunk("other::section", "other"), _chunk(f"{doc_id}::section", doc_id, rank=2)],
+        expected_ids=set(),
+        expected_doc_ids={reference},
+    )
+    assert metrics.recall_at_k == 1.0
+    assert metrics.bpref == 0.0
+
+
+@pytest.mark.parametrize("chunk_id", ["", "::section", "graph:"])
+def test_empty_chunk_labels_never_count_as_hits(chunk_id):
+    metrics = compute_all([_chunk(chunk_id, "")], expected_ids={""})
+    assert metrics.hit_at_k == 0
+    assert metrics.precision_at_k == 0.0
+    assert metrics.ndcg_at_k == 0.0
+    assert match_class(chunk_id, {""}) == "unmapped"

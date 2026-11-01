@@ -1,7 +1,7 @@
 """Classical IR metrics — pure functions, no I/O.
 
 All five metrics operate on a list of retrieved IDs and a set of expected IDs.
-compute_all() falls back to doc-level matching (chunk.doc_id) when chunk-level
+compute_all() falls back to section or document matching when chunk-level
 expected IDs are absent — preserves usefulness when a corpus has no chunk
 labels but does have ground-truth source_refs.
 
@@ -56,16 +56,29 @@ def _match_expected(chunk_id: str, expected: set[str]) -> str | None:
     prefixes stripped. Hierarchical match: each '::'-delimited prefix of a
     candidate counts as a match if it exists in expected.
     """
-    if not expected:
+    if not chunk_id or not expected:
         return None
     for cand in _candidate_ids(chunk_id):
-        if cand in expected:
+        if cand and cand in expected:
             return cand
         parts = cand.split("::")
         for n in range(len(parts) - 1, 0, -1):
             prefix = "::".join(parts[:n])
-            if prefix in expected:
+            if prefix and prefix in expected:
                 return prefix
+    return None
+
+
+def _match_source_ref(chunk_id: str, doc_id: str, expected: set[str]) -> str | None:
+    """Match section ancestry or an explicit document id, preserving boundaries."""
+    sections = {ref for ref in expected if "::" in ref}
+    section = _match_expected(chunk_id, sections)
+    if section is not None:
+        return section
+    documents = {ref for ref in expected if ref and "::" not in ref}
+    for candidate in _candidate_ids(doc_id):
+        if candidate in documents:
+            return candidate
     return None
 
 
@@ -87,13 +100,19 @@ def match_class(
     if not expected:
         return "unmapped"
     if doc_level:
-        return "doc" if doc_id in expected else "unmapped"
+        matched = _match_source_ref(chunk_id, doc_id, expected)
+        if matched is None:
+            return "unmapped"
+        if "::" not in matched:
+            return "doc"
+        expected = {matched}
     for cand in _candidate_ids(chunk_id):
-        if cand in expected:
+        if cand and cand in expected:
             return "strict"
         parts = cand.split("::")
         for n in range(len(parts) - 1, 0, -1):
-            if "::".join(parts[:n]) in expected:
+            prefix = "::".join(parts[:n])
+            if prefix and prefix in expected:
                 return "parent"
     return "unmapped"
 
@@ -285,8 +304,15 @@ def compute_all(
     # read the chunks and rejected them. Falling back to the document then
     # awards relevance the judgments contradict.
     if not expected_ids and expected_doc_ids and not judged_nonrelevant:
-        ids_in_top_k = [c.doc_id for c in retrieved]
-        target = expected_doc_ids
+        target = {ref for ref in expected_doc_ids if ref}
+        # Keep misses visible to bpref's negative proxy. This id has no hierarchy
+        # delimiters and is absent from the targets, so it can only be a miss.
+        unmatched = "_"
+        while unmatched in target:
+            unmatched += "_"
+        ids_in_top_k = [
+            _match_source_ref(c.chunk_id, c.doc_id, target) or unmatched for c in retrieved
+        ]
         fallback = True
     else:
         ids_in_top_k = [c.chunk_id for c in retrieved]

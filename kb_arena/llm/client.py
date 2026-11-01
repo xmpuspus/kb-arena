@@ -12,6 +12,7 @@ import random
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from dataclasses import dataclass
+from typing import Literal
 
 from kb_arena.settings import settings
 
@@ -87,6 +88,20 @@ class LLMResponse:
     @property
     def total_tokens(self) -> int:
         return self.input_tokens + self.output_tokens
+
+
+_retrieval_usage: ContextVar[LLMResponse | None] = ContextVar(
+    "kb_arena_retrieval_usage", default=None
+)
+
+
+def _record_retrieval_usage(response: LLMResponse) -> LLMResponse:
+    usage = _retrieval_usage.get()
+    if usage is not None:
+        usage.input_tokens += response.input_tokens
+        usage.output_tokens += response.output_tokens
+        usage.cost_usd += response.cost_usd
+    return response
 
 
 _RETRYABLE_HTTP_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
@@ -216,8 +231,6 @@ class LLMClient:
         **kwargs,
     ) -> str:
         """Cheap classification call. Fast model, ~20 tokens, <50ms."""
-        if _retrieval_only_mode.get():
-            return ""
         user_content = query
         if history:
             turns = history[-6:]  # last 6 turns
@@ -225,6 +238,7 @@ class LLMClient:
             user_content = f"Conversation:\n{ctx}\n\nCurrent query: {query}"
 
         resp = await self._call("fast", system_prompt, user_content, max_tokens=100, **kwargs)
+        _record_retrieval_usage(resp)
         result = resp.text.strip().lower()
 
         if allowed_values:
@@ -240,13 +254,16 @@ class LLMClient:
         query: str,
         context: str,
         system_prompt: str,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
-        """Full generation call. Generate model."""
-        if _retrieval_only_mode.get():
+        """Generate text; Retriever Lab requires explicit retrieval-purpose calls."""
+        if _retrieval_only_mode.get() and purpose == "answer":
             return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
         user_content = f"Context:\n{context}\n\nQuery: {query}" if context else query
-        return await self._call("generate", system_prompt, user_content, **kwargs)
+        response = await self._call("generate", system_prompt, user_content, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def extract(
         self,
@@ -255,9 +272,7 @@ class LLMClient:
         **kwargs,
     ) -> LLMResponse:
         """Entity/relationship extraction. Generate model, structured output."""
-        if _retrieval_only_mode.get():
-            return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
-        return await self._call("generate", system_prompt, text, **kwargs)
+        return _record_retrieval_usage(await self._call("generate", system_prompt, text, **kwargs))
 
     async def judge(
         self,

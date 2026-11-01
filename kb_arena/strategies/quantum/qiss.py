@@ -222,6 +222,7 @@ class QISSStrategy(Strategy):
             resp = await llm.generate(
                 query=question,
                 context="",
+                purpose="retrieval",
                 system_prompt=(
                     "Decompose the user's multi-hop question into 2-3 atomic "
                     "sub-questions, one per line, no numbering. If it is already "
@@ -293,6 +294,7 @@ class QISSStrategy(Strategy):
         resp = await llm.generate(
             query=question,
             context=context,
+            purpose="answer",
             system_prompt=(
                 "You are a documentation assistant. Answer using only the context below."
             ),

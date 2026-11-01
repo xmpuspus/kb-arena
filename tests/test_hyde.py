@@ -87,6 +87,8 @@ async def test_hyde_retrieves_with_the_hypothetical_answer_not_the_question(mock
     # rewrite (30) + naive_vector's own discarded call (40) + final generation (70)
     assert result.tokens_used == 30 + 40 + 70
     assert result.cost_usd == pytest.approx(0.0004 + 0.001 + 0.0009)
+    assert result.retrieval.retrieval_tokens == 30
+    assert result.retrieval.retrieval_cost_usd == pytest.approx(0.0004)
 
 
 @pytest.mark.asyncio
