@@ -36,7 +36,7 @@ from kb_arena.benchmark.ir_metrics import (  # noqa: E402  # noqa: E402
     compute_all,
     match_class,
 )
-from kb_arena.benchmark.manifest import build_manifest  # noqa: E402
+from kb_arena.benchmark.manifest import build_manifest, corpus_input_fingerprint  # noqa: E402
 from kb_arena.benchmark.questions import discover_corpora, load_questions  # noqa: E402
 from kb_arena.models.benchmark import RetrievalMetrics  # noqa: E402
 from kb_arena.models.retrieval import RetrievalTrace  # noqa: E402
@@ -563,6 +563,7 @@ async def _run_corpora_loop(
         if not questions:
             continue
 
+        input_fingerprint = corpus_input_fingerprint(corp)
         per_strategy_rows: dict[str, list[RetrievalMetrics]] = {s.name: [] for s in strategies}
         per_strategy_classes: dict[str, dict[str, int]] = {
             s.name: dict.fromkeys(MATCH_CLASSES, 0) for s in strategies
@@ -737,6 +738,9 @@ async def _run_corpora_loop(
         overall["corpora"][corp] = summary
         overall["manifests"][corp] = build_manifest(
             corp, questions, top_k=top_k, split=split, reference_free=True
+        )
+        overall["manifests"][corp]["corpus_input_fingerprint"] = (
+            input_fingerprint if input_fingerprint == corpus_input_fingerprint(corp) else None
         )
 
         if not run_ceiling:

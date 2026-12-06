@@ -29,6 +29,12 @@ inputs:
   threshold:
     description: Maximum allowed drop in the metric before the gate fails.
     required: true
+  require-input-identity:
+    description: >-
+      Refuse a legacy baseline without input_identity. Baselines that carry
+      input_identity are always checked, regardless of this setting.
+    required: false
+    default: "false"
   kb-arena-version:
     description: Pinned kb-arena version to install from PyPI.
     required: false
@@ -96,6 +102,7 @@ runs:
     - name: Compare against the stored baseline
       shell: bash
       env:
+        REQUIRE_INPUT_IDENTITY: ${{ inputs.require-input-identity }}
         METRIC: ${{ inputs.metric }}
         BASELINE_PATH: ${{ inputs.baseline-path }}
         THRESHOLD: ${{ inputs.threshold }}

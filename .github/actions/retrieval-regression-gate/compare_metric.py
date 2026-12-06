@@ -13,6 +13,7 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 
 
@@ -45,6 +46,63 @@ def _finite(raw: str, name: str) -> float:
     return value
 
 
+INPUT_FIELDS = (
+    "question_split",
+    "question_count",
+    "top_k",
+    "question_set_fingerprint",
+    "qrels_fingerprint",
+    "corpus_input_fingerprint",
+    "chunk",
+)
+
+
+def _valid_identity_value(field: str, value: object) -> bool:
+    if field in ("question_count", "top_k"):
+        return type(value) is int and value > 0
+    if field == "chunk":
+        return (
+            isinstance(value, dict)
+            and type(value.get("tokens")) is int
+            and value["tokens"] > 0
+            and type(value.get("overlap_tokens")) is int
+            and 0 <= value["overlap_tokens"] < value["tokens"]
+        )
+    if not isinstance(value, str):
+        return False
+    if field == "question_split":
+        return bool(value.strip())
+    length = 64 if field == "corpus_input_fingerprint" else 12
+    return re.fullmatch(rf"[0-9a-f]{{{length}}}", value) is not None
+
+
+def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) -> int | None:
+    required = os.environ.get("REQUIRE_INPUT_IDENTITY", "false")
+    if required not in ("true", "false"):
+        sys.exit("REQUIRE_INPUT_IDENTITY must be true or false")
+    if "input_identity" not in baseline:
+        if required == "true":
+            sys.exit("Strict comparison requires baseline.input_identity; record a new baseline.")
+        print("Warning: legacy baseline; evaluation input identity is unchecked.", file=sys.stderr)
+        return None
+    identity = baseline["input_identity"]
+    if not isinstance(identity, dict):
+        sys.exit("baseline.input_identity must be an object")
+    manifests = run.get("manifests")
+    manifest = manifests.get(corpus) if isinstance(manifests, dict) else None
+    if not isinstance(manifest, dict):
+        sys.exit("Fresh run does not carry a corpus manifest with input identity")
+    for field in INPUT_FIELDS:
+        old, new = identity.get(field), manifest.get(field)
+        if not _valid_identity_value(field, old) or not _valid_identity_value(field, new):
+            sys.exit(f"Missing or invalid comparison input: {field}")
+        if old != new:
+            sys.exit(f"Incomparable run: {field} differs from the baseline")
+    if identity["top_k"] != top_k:
+        sys.exit("Baseline input_identity.top_k does not match the gate")
+    return identity["question_count"]
+
+
 def main() -> None:
     metric = os.environ["METRIC"]
     threshold = _finite(os.environ["THRESHOLD"], "THRESHOLD")
@@ -60,6 +118,7 @@ def main() -> None:
                 f"the gate ran with {field}={expected!r}"
             )
 
+    expected_count = _check_input_identity(baseline, run, corpus, top_k)
     by_strategy = run.get("corpora", {}).get(corpus, {})
     failures = []
     # Every strategy the caller asked for has to be in the baseline. Walking
@@ -72,7 +131,7 @@ def main() -> None:
         if name not in baseline["strategies"]:
             failures.append(f"{name}: the gate ran it and the baseline records no value for it")
     for strategy, baseline_value in baseline["strategies"].items():
-        if not isinstance(baseline_value, int | float) or not math.isfinite(baseline_value):
+        if type(baseline_value) not in (int, float) or not math.isfinite(baseline_value):
             # Python's JSON parser accepts NaN, and every comparison against it
             # is false, so a NaN baseline made the gate pass whatever the run did.
             failures.append(f"{strategy}: the baseline records {baseline_value!r}, not a number")
@@ -81,11 +140,21 @@ def main() -> None:
         if strategy_result is None:
             failures.append(f"{strategy}: missing from the fresh run")
             continue
+        errors = strategy_result.get("execution_errors")
+        count = strategy_result.get("questions")
+        if errors is not None and (type(errors) is not int or errors != 0):
+            failures.append(f"{strategy}: fresh run contains execution errors or an invalid count")
+            continue
+        if expected_count is not None and (
+            errors is None or type(count) is not int or count != expected_count
+        ):
+            failures.append(f"{strategy}: fresh run did not score all {expected_count} questions")
+            continue
         new_value = strategy_result.get(metric)
         if new_value is None:
             failures.append(f"{strategy}: {metric} missing from the fresh run")
             continue
-        if not math.isfinite(new_value):
+        if type(new_value) not in (int, float) or not math.isfinite(new_value):
             # Every comparison against NaN is false, so an unusable number made
             # the gate pass rather than fail. A gate that cannot read its own
             # input has to say so.

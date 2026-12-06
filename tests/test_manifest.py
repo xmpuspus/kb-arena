@@ -381,3 +381,25 @@ def test_a_named_side_file_is_not_a_strategy_on_the_leaderboard(tmp_path, monkey
     board = asyncio.run(api.leaderboard(None, corpus="c"))["leaderboard"]
 
     assert [row["strategy"] for row in board] == ["bm25"]
+
+
+def test_processed_corpus_fingerprint_changes_with_source_not_json_whitespace(
+    monkeypatch, tmp_path
+):
+    from kb_arena.benchmark.manifest import corpus_input_fingerprint
+    from kb_arena.settings import settings
+
+    monkeypatch.setattr(settings, "datasets_path", str(tmp_path))
+    root = tmp_path / "mini" / "processed"
+    root.mkdir(parents=True)
+    path = root / "documents.jsonl"
+    assert corpus_input_fingerprint("mini") is None
+    path.write_text('{"id":"d","text":"first"}\n')
+    original = corpus_input_fingerprint("mini")
+    assert len(original) == 64
+    path.write_text('{ "text": "first", "id": "d" }\n')
+    assert corpus_input_fingerprint("mini") == original
+    path.write_text('{"id":"d","text":"second"}\n')
+    assert corpus_input_fingerprint("mini") != original
+    path.write_text("bad json")
+    assert corpus_input_fingerprint("mini") is None

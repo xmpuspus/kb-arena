@@ -169,3 +169,32 @@ checkout, reference the action from this repository and drop
           baseline-path: .github/retrieval-baselines/aws-compute-bm25.json
           threshold: "0.03"
 ```
+
+## Migrate a baseline to checked input identity
+
+A historical baseline that names only the corpus, metric and k still runs,
+but the action warns that input identity was not checked. A baseline
+carrying an `input_identity` object is always checked. Set
+`require-input-identity: "true"` to refuse historical baselines entirely.
+
+1. Use a known-good checkout that can emit the processed corpus fingerprint
+   (`install-from: checkout` until a released package includes this field).
+2. Ingest the same input snapshot, build the indexes, and run Retriever Lab
+   with the exact corpus, question split, strategy set and k you want to
+   protect. Require zero execution errors and every question scored for
+   each selected strategy.
+3. From that one run, copy the strategy metric values into `strategies`, and
+   copy these fields from `manifests[corpus]` into `input_identity`:
+   `question_split`, `question_count`, `top_k`,
+   `question_set_fingerprint`, `qrels_fingerprint`,
+   `corpus_input_fingerprint`, and `chunk`. A missing qrels or source
+   fingerprint is not evidence of comparability.
+4. Review the baseline change independently of any retrieval change, then
+   enable `require-input-identity`. When the corpus or judgments intentionally
+   change, record a new baseline rather than editing the hashes on old scores.
+
+The source hash is over the processed JSONL snapshot, not a claim about the
+state of a separately hosted index. For this action the selected strategies
+are built after corpus ingestion. Code revision is intentionally not part
+of the comparison identity: the gate is for comparing revisions on the same
+evaluation inputs.

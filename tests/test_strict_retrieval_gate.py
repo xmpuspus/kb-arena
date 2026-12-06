@@ -1,0 +1,87 @@
+"""The action refuses non-comparable inputs before comparing score values."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ACTION = (
+    Path(__file__).resolve().parents[1]
+    / ".github/actions/retrieval-regression-gate/compare_metric.py"
+)
+IDENTITY = {
+    "question_split": "all",
+    "question_count": 3,
+    "top_k": 5,
+    "question_set_fingerprint": "a" * 12,
+    "qrels_fingerprint": "b" * 12,
+    "corpus_input_fingerprint": "c" * 64,
+    "chunk": {"tokens": 500, "overlap_tokens": 50},
+}
+
+
+def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None):
+    base = tmp_path / "baseline.json"
+    results = tmp_path / "run_recent"
+    results.mkdir(exist_ok=True)
+    baseline = {"corpus": "demo", "top_k": 5, "metric": "recall", "strategies": {"bm25": 0.6}}
+    if baseline_inputs is not None:
+        baseline["input_identity"] = baseline_inputs
+    base.write_text(json.dumps(baseline))
+    run = {
+        "manifests": {"demo": manifest},
+        "corpora": {
+            "demo": {
+                "bm25": (
+                    {"recall": 0.61, "questions": 3, "execution_errors": 0}
+                    if result is None
+                    else result
+                )
+            }
+        },
+    }
+    (results / "retriever_lab.json").write_text(json.dumps(run))
+    env = {
+        **os.environ,
+        "METRIC": "recall",
+        "THRESHOLD": "0.01",
+        "CORPUS": "demo",
+        "TOP_K": "5",
+        "STRATEGIES": "bm25",
+        "BASELINE_PATH": str(base),
+        "KB_ARENA_RESULTS_PATH": str(tmp_path),
+        "REQUIRE_INPUT_IDENTITY": str(strict).lower(),
+    }
+    return subprocess.run([sys.executable, str(ACTION)], env=env, capture_output=True, text=True)
+
+
+def test_strict_checks_every_identity_field(tmp_path) -> None:
+    assert _command(tmp_path, IDENTITY, IDENTITY).returncode == 0
+    for field in IDENTITY:
+        result = _command(tmp_path, IDENTITY, {**IDENTITY, field: None})
+        assert result.returncode != 0, field
+        assert field in result.stderr
+    mismatch = _command(tmp_path, IDENTITY, {**IDENTITY, "question_set_fingerprint": "d" * 12})
+    assert mismatch.returncode != 0
+    assert "question_set_fingerprint" in mismatch.stderr
+
+
+def test_legacy_is_explicit_and_never_overrides_identity(tmp_path) -> None:
+    assert _command(tmp_path, None, {}, strict=True).returncode != 0
+    legacy = _command(tmp_path, None, {}, strict=False)
+    assert legacy.returncode == 0
+    assert "legacy" in legacy.stderr.lower()
+    mismatch = _command(tmp_path, IDENTITY, {}, strict=False)
+    assert mismatch.returncode != 0
+
+
+def test_execution_failure_or_partial_run_cannot_pass(tmp_path) -> None:
+    for row in (
+        {"recall": 0.8, "questions": 2, "execution_errors": 0},
+        {"recall": 0.8, "questions": 3, "execution_errors": 1},
+        {"recall": True, "questions": 3, "execution_errors": 0},
+    ):
+        assert _command(tmp_path, IDENTITY, IDENTITY, result=row).returncode != 0
