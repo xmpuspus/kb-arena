@@ -1,0 +1,1589 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "permit-historical",
+      "family": "permit",
+      "subject": "trade permit renewal",
+      "query": "What was the trade permit renewal on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "permit-new",
+          "source_id": "permit-new-source",
+          "turn_id": "permit-new-turn",
+          "text": "trade permit renewal: 60 days.",
+          "subject": "trade permit renewal",
+          "value": "60 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "permit-similar",
+          "source_id": "permit-similar-source",
+          "turn_id": "permit-similar-turn",
+          "text": "trade permit renewal archived training quiz: 75.",
+          "subject": "trade permit renewal archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-old",
+          "source_id": "permit-old-source",
+          "turn_id": "permit-old-turn",
+          "text": "trade permit renewal: 30 days.",
+          "subject": "trade permit renewal",
+          "value": "30 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-future",
+          "source_id": "permit-future-source",
+          "turn_id": "permit-future-turn",
+          "text": "trade permit renewal: withdrawn.",
+          "subject": "trade permit renewal",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "permit-old",
+        "value": "30 days"
+      }
+    },
+    {
+      "id": "permit-not-yet-published",
+      "family": "permit",
+      "subject": "trade permit renewal",
+      "query": "What was the trade permit renewal on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "permit-future",
+          "source_id": "permit-future-source",
+          "turn_id": "permit-future-turn",
+          "text": "trade permit renewal: withdrawn.",
+          "subject": "trade permit renewal",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "permit-new",
+          "source_id": "permit-new-source",
+          "turn_id": "permit-new-turn",
+          "text": "trade permit renewal: 60 days.",
+          "subject": "trade permit renewal",
+          "value": "60 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "permit-old",
+          "source_id": "permit-old-source",
+          "turn_id": "permit-old-turn",
+          "text": "trade permit renewal: 30 days.",
+          "subject": "trade permit renewal",
+          "value": "30 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-similar",
+          "source_id": "permit-similar-source",
+          "turn_id": "permit-similar-turn",
+          "text": "trade permit renewal archived training quiz: 75.",
+          "subject": "trade permit renewal archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "permit-not-yet-ingested",
+      "family": "permit",
+      "subject": "trade permit renewal",
+      "query": "What was the trade permit renewal on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "permit-unknown",
+          "source_id": "permit-unknown-source",
+          "turn_id": "permit-unknown-turn",
+          "text": "trade permit renewal: not applicable.",
+          "subject": "trade permit renewal",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "permit-old",
+          "source_id": "permit-old-source",
+          "turn_id": "permit-old-turn",
+          "text": "trade permit renewal: 30 days.",
+          "subject": "trade permit renewal",
+          "value": "30 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-new",
+          "source_id": "permit-new-source",
+          "turn_id": "permit-new-turn",
+          "text": "trade permit renewal: 60 days.",
+          "subject": "trade permit renewal",
+          "value": "60 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "permit-similar",
+          "source_id": "permit-similar-source",
+          "turn_id": "permit-similar-turn",
+          "text": "trade permit renewal archived training quiz: 75.",
+          "subject": "trade permit renewal archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "permit-observed-correction",
+      "family": "permit",
+      "subject": "trade permit renewal",
+      "query": "What was the trade permit renewal on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "permit-similar",
+          "source_id": "permit-similar-source",
+          "turn_id": "permit-similar-turn",
+          "text": "trade permit renewal archived training quiz: 75.",
+          "subject": "trade permit renewal archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-old",
+          "source_id": "permit-old-source",
+          "turn_id": "permit-old-turn",
+          "text": "trade permit renewal: 30 days.",
+          "subject": "trade permit renewal",
+          "value": "30 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "permit-unknown",
+          "source_id": "permit-unknown-source",
+          "turn_id": "permit-unknown-turn",
+          "text": "trade permit renewal: not applicable.",
+          "subject": "trade permit renewal",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "permit-new",
+          "source_id": "permit-new-source",
+          "turn_id": "permit-new-turn",
+          "text": "trade permit renewal: 60 days.",
+          "subject": "trade permit renewal",
+          "value": "60 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "permit-future",
+          "source_id": "permit-future-source",
+          "turn_id": "permit-future-turn",
+          "text": "trade permit renewal: withdrawn.",
+          "subject": "trade permit renewal",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "permit-new",
+        "value": "60 days"
+      }
+    },
+    {
+      "id": "travel-historical",
+      "family": "travel",
+      "subject": "business travel approval",
+      "query": "What was the business travel approval on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "travel-new",
+          "source_id": "travel-new-source",
+          "turn_id": "travel-new-turn",
+          "text": "business travel approval: finance lead.",
+          "subject": "business travel approval",
+          "value": "finance lead",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "travel-similar",
+          "source_id": "travel-similar-source",
+          "turn_id": "travel-similar-turn",
+          "text": "business travel approval archived training quiz: 75.",
+          "subject": "business travel approval archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-old",
+          "source_id": "travel-old-source",
+          "turn_id": "travel-old-turn",
+          "text": "business travel approval: director.",
+          "subject": "business travel approval",
+          "value": "director",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-future",
+          "source_id": "travel-future-source",
+          "turn_id": "travel-future-turn",
+          "text": "business travel approval: withdrawn.",
+          "subject": "business travel approval",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "travel-old",
+        "value": "director"
+      }
+    },
+    {
+      "id": "travel-not-yet-published",
+      "family": "travel",
+      "subject": "business travel approval",
+      "query": "What was the business travel approval on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "travel-future",
+          "source_id": "travel-future-source",
+          "turn_id": "travel-future-turn",
+          "text": "business travel approval: withdrawn.",
+          "subject": "business travel approval",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "travel-new",
+          "source_id": "travel-new-source",
+          "turn_id": "travel-new-turn",
+          "text": "business travel approval: finance lead.",
+          "subject": "business travel approval",
+          "value": "finance lead",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "travel-old",
+          "source_id": "travel-old-source",
+          "turn_id": "travel-old-turn",
+          "text": "business travel approval: director.",
+          "subject": "business travel approval",
+          "value": "director",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-similar",
+          "source_id": "travel-similar-source",
+          "turn_id": "travel-similar-turn",
+          "text": "business travel approval archived training quiz: 75.",
+          "subject": "business travel approval archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "travel-not-yet-ingested",
+      "family": "travel",
+      "subject": "business travel approval",
+      "query": "What was the business travel approval on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "travel-unknown",
+          "source_id": "travel-unknown-source",
+          "turn_id": "travel-unknown-turn",
+          "text": "business travel approval: not applicable.",
+          "subject": "business travel approval",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "travel-old",
+          "source_id": "travel-old-source",
+          "turn_id": "travel-old-turn",
+          "text": "business travel approval: director.",
+          "subject": "business travel approval",
+          "value": "director",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-new",
+          "source_id": "travel-new-source",
+          "turn_id": "travel-new-turn",
+          "text": "business travel approval: finance lead.",
+          "subject": "business travel approval",
+          "value": "finance lead",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "travel-similar",
+          "source_id": "travel-similar-source",
+          "turn_id": "travel-similar-turn",
+          "text": "business travel approval archived training quiz: 75.",
+          "subject": "business travel approval archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "travel-observed-correction",
+      "family": "travel",
+      "subject": "business travel approval",
+      "query": "What was the business travel approval on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "travel-similar",
+          "source_id": "travel-similar-source",
+          "turn_id": "travel-similar-turn",
+          "text": "business travel approval archived training quiz: 75.",
+          "subject": "business travel approval archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-old",
+          "source_id": "travel-old-source",
+          "turn_id": "travel-old-turn",
+          "text": "business travel approval: director.",
+          "subject": "business travel approval",
+          "value": "director",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "travel-unknown",
+          "source_id": "travel-unknown-source",
+          "turn_id": "travel-unknown-turn",
+          "text": "business travel approval: not applicable.",
+          "subject": "business travel approval",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "travel-new",
+          "source_id": "travel-new-source",
+          "turn_id": "travel-new-turn",
+          "text": "business travel approval: finance lead.",
+          "subject": "business travel approval",
+          "value": "finance lead",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "travel-future",
+          "source_id": "travel-future-source",
+          "turn_id": "travel-future-turn",
+          "text": "business travel approval: withdrawn.",
+          "subject": "business travel approval",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "travel-new",
+        "value": "finance lead"
+      }
+    },
+    {
+      "id": "expensing-historical",
+      "family": "expensing",
+      "subject": "meal reimbursement limit",
+      "query": "What was the meal reimbursement limit on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "expensing-new",
+          "source_id": "expensing-new-source",
+          "turn_id": "expensing-new-turn",
+          "text": "meal reimbursement limit: 950 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "950 credits",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "expensing-similar",
+          "source_id": "expensing-similar-source",
+          "turn_id": "expensing-similar-turn",
+          "text": "meal reimbursement limit archived training quiz: 75.",
+          "subject": "meal reimbursement limit archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-old",
+          "source_id": "expensing-old-source",
+          "turn_id": "expensing-old-turn",
+          "text": "meal reimbursement limit: 800 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "800 credits",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-future",
+          "source_id": "expensing-future-source",
+          "turn_id": "expensing-future-turn",
+          "text": "meal reimbursement limit: withdrawn.",
+          "subject": "meal reimbursement limit",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "expensing-old",
+        "value": "800 credits"
+      }
+    },
+    {
+      "id": "expensing-not-yet-published",
+      "family": "expensing",
+      "subject": "meal reimbursement limit",
+      "query": "What was the meal reimbursement limit on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "expensing-future",
+          "source_id": "expensing-future-source",
+          "turn_id": "expensing-future-turn",
+          "text": "meal reimbursement limit: withdrawn.",
+          "subject": "meal reimbursement limit",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "expensing-new",
+          "source_id": "expensing-new-source",
+          "turn_id": "expensing-new-turn",
+          "text": "meal reimbursement limit: 950 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "950 credits",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "expensing-old",
+          "source_id": "expensing-old-source",
+          "turn_id": "expensing-old-turn",
+          "text": "meal reimbursement limit: 800 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "800 credits",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-similar",
+          "source_id": "expensing-similar-source",
+          "turn_id": "expensing-similar-turn",
+          "text": "meal reimbursement limit archived training quiz: 75.",
+          "subject": "meal reimbursement limit archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "expensing-not-yet-ingested",
+      "family": "expensing",
+      "subject": "meal reimbursement limit",
+      "query": "What was the meal reimbursement limit on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "expensing-unknown",
+          "source_id": "expensing-unknown-source",
+          "turn_id": "expensing-unknown-turn",
+          "text": "meal reimbursement limit: not applicable.",
+          "subject": "meal reimbursement limit",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "expensing-old",
+          "source_id": "expensing-old-source",
+          "turn_id": "expensing-old-turn",
+          "text": "meal reimbursement limit: 800 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "800 credits",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-new",
+          "source_id": "expensing-new-source",
+          "turn_id": "expensing-new-turn",
+          "text": "meal reimbursement limit: 950 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "950 credits",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "expensing-similar",
+          "source_id": "expensing-similar-source",
+          "turn_id": "expensing-similar-turn",
+          "text": "meal reimbursement limit archived training quiz: 75.",
+          "subject": "meal reimbursement limit archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "expensing-observed-correction",
+      "family": "expensing",
+      "subject": "meal reimbursement limit",
+      "query": "What was the meal reimbursement limit on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "expensing-similar",
+          "source_id": "expensing-similar-source",
+          "turn_id": "expensing-similar-turn",
+          "text": "meal reimbursement limit archived training quiz: 75.",
+          "subject": "meal reimbursement limit archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-old",
+          "source_id": "expensing-old-source",
+          "turn_id": "expensing-old-turn",
+          "text": "meal reimbursement limit: 800 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "800 credits",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "expensing-unknown",
+          "source_id": "expensing-unknown-source",
+          "turn_id": "expensing-unknown-turn",
+          "text": "meal reimbursement limit: not applicable.",
+          "subject": "meal reimbursement limit",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "expensing-new",
+          "source_id": "expensing-new-source",
+          "turn_id": "expensing-new-turn",
+          "text": "meal reimbursement limit: 950 credits.",
+          "subject": "meal reimbursement limit",
+          "value": "950 credits",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "expensing-future",
+          "source_id": "expensing-future-source",
+          "turn_id": "expensing-future-turn",
+          "text": "meal reimbursement limit: withdrawn.",
+          "subject": "meal reimbursement limit",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "expensing-new",
+        "value": "950 credits"
+      }
+    },
+    {
+      "id": "support-historical",
+      "family": "support",
+      "subject": "weekend support callback",
+      "query": "What was the weekend support callback on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "support-new",
+          "source_id": "support-new-source",
+          "turn_id": "support-new-turn",
+          "text": "weekend support callback: 2 hours.",
+          "subject": "weekend support callback",
+          "value": "2 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "support-similar",
+          "source_id": "support-similar-source",
+          "turn_id": "support-similar-turn",
+          "text": "weekend support callback archived training quiz: 75.",
+          "subject": "weekend support callback archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-old",
+          "source_id": "support-old-source",
+          "turn_id": "support-old-turn",
+          "text": "weekend support callback: 4 hours.",
+          "subject": "weekend support callback",
+          "value": "4 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-future",
+          "source_id": "support-future-source",
+          "turn_id": "support-future-turn",
+          "text": "weekend support callback: withdrawn.",
+          "subject": "weekend support callback",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "support-old",
+        "value": "4 hours"
+      }
+    },
+    {
+      "id": "support-not-yet-published",
+      "family": "support",
+      "subject": "weekend support callback",
+      "query": "What was the weekend support callback on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "support-future",
+          "source_id": "support-future-source",
+          "turn_id": "support-future-turn",
+          "text": "weekend support callback: withdrawn.",
+          "subject": "weekend support callback",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "support-new",
+          "source_id": "support-new-source",
+          "turn_id": "support-new-turn",
+          "text": "weekend support callback: 2 hours.",
+          "subject": "weekend support callback",
+          "value": "2 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "support-old",
+          "source_id": "support-old-source",
+          "turn_id": "support-old-turn",
+          "text": "weekend support callback: 4 hours.",
+          "subject": "weekend support callback",
+          "value": "4 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-similar",
+          "source_id": "support-similar-source",
+          "turn_id": "support-similar-turn",
+          "text": "weekend support callback archived training quiz: 75.",
+          "subject": "weekend support callback archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "support-not-yet-ingested",
+      "family": "support",
+      "subject": "weekend support callback",
+      "query": "What was the weekend support callback on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "support-unknown",
+          "source_id": "support-unknown-source",
+          "turn_id": "support-unknown-turn",
+          "text": "weekend support callback: not applicable.",
+          "subject": "weekend support callback",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "support-old",
+          "source_id": "support-old-source",
+          "turn_id": "support-old-turn",
+          "text": "weekend support callback: 4 hours.",
+          "subject": "weekend support callback",
+          "value": "4 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-new",
+          "source_id": "support-new-source",
+          "turn_id": "support-new-turn",
+          "text": "weekend support callback: 2 hours.",
+          "subject": "weekend support callback",
+          "value": "2 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "support-similar",
+          "source_id": "support-similar-source",
+          "turn_id": "support-similar-turn",
+          "text": "weekend support callback archived training quiz: 75.",
+          "subject": "weekend support callback archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "support-observed-correction",
+      "family": "support",
+      "subject": "weekend support callback",
+      "query": "What was the weekend support callback on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "support-similar",
+          "source_id": "support-similar-source",
+          "turn_id": "support-similar-turn",
+          "text": "weekend support callback archived training quiz: 75.",
+          "subject": "weekend support callback archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-old",
+          "source_id": "support-old-source",
+          "turn_id": "support-old-turn",
+          "text": "weekend support callback: 4 hours.",
+          "subject": "weekend support callback",
+          "value": "4 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "support-unknown",
+          "source_id": "support-unknown-source",
+          "turn_id": "support-unknown-turn",
+          "text": "weekend support callback: not applicable.",
+          "subject": "weekend support callback",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "support-new",
+          "source_id": "support-new-source",
+          "turn_id": "support-new-turn",
+          "text": "weekend support callback: 2 hours.",
+          "subject": "weekend support callback",
+          "value": "2 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "support-future",
+          "source_id": "support-future-source",
+          "turn_id": "support-future-turn",
+          "text": "weekend support callback: withdrawn.",
+          "subject": "weekend support callback",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "support-new",
+        "value": "2 hours"
+      }
+    },
+    {
+      "id": "access-historical",
+      "family": "access",
+      "subject": "visitor badge validity",
+      "query": "What was the visitor badge validity on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "access-new",
+          "source_id": "access-new-source",
+          "turn_id": "access-new-turn",
+          "text": "visitor badge validity: 5 days.",
+          "subject": "visitor badge validity",
+          "value": "5 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "access-similar",
+          "source_id": "access-similar-source",
+          "turn_id": "access-similar-turn",
+          "text": "visitor badge validity archived training quiz: 75.",
+          "subject": "visitor badge validity archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-old",
+          "source_id": "access-old-source",
+          "turn_id": "access-old-turn",
+          "text": "visitor badge validity: 2 days.",
+          "subject": "visitor badge validity",
+          "value": "2 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-future",
+          "source_id": "access-future-source",
+          "turn_id": "access-future-turn",
+          "text": "visitor badge validity: withdrawn.",
+          "subject": "visitor badge validity",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "access-old",
+        "value": "2 days"
+      }
+    },
+    {
+      "id": "access-not-yet-published",
+      "family": "access",
+      "subject": "visitor badge validity",
+      "query": "What was the visitor badge validity on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "access-future",
+          "source_id": "access-future-source",
+          "turn_id": "access-future-turn",
+          "text": "visitor badge validity: withdrawn.",
+          "subject": "visitor badge validity",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "access-new",
+          "source_id": "access-new-source",
+          "turn_id": "access-new-turn",
+          "text": "visitor badge validity: 5 days.",
+          "subject": "visitor badge validity",
+          "value": "5 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "access-old",
+          "source_id": "access-old-source",
+          "turn_id": "access-old-turn",
+          "text": "visitor badge validity: 2 days.",
+          "subject": "visitor badge validity",
+          "value": "2 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-similar",
+          "source_id": "access-similar-source",
+          "turn_id": "access-similar-turn",
+          "text": "visitor badge validity archived training quiz: 75.",
+          "subject": "visitor badge validity archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "access-not-yet-ingested",
+      "family": "access",
+      "subject": "visitor badge validity",
+      "query": "What was the visitor badge validity on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "access-unknown",
+          "source_id": "access-unknown-source",
+          "turn_id": "access-unknown-turn",
+          "text": "visitor badge validity: not applicable.",
+          "subject": "visitor badge validity",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "access-old",
+          "source_id": "access-old-source",
+          "turn_id": "access-old-turn",
+          "text": "visitor badge validity: 2 days.",
+          "subject": "visitor badge validity",
+          "value": "2 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-new",
+          "source_id": "access-new-source",
+          "turn_id": "access-new-turn",
+          "text": "visitor badge validity: 5 days.",
+          "subject": "visitor badge validity",
+          "value": "5 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "access-similar",
+          "source_id": "access-similar-source",
+          "turn_id": "access-similar-turn",
+          "text": "visitor badge validity archived training quiz: 75.",
+          "subject": "visitor badge validity archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "access-observed-correction",
+      "family": "access",
+      "subject": "visitor badge validity",
+      "query": "What was the visitor badge validity on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "access-similar",
+          "source_id": "access-similar-source",
+          "turn_id": "access-similar-turn",
+          "text": "visitor badge validity archived training quiz: 75.",
+          "subject": "visitor badge validity archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-old",
+          "source_id": "access-old-source",
+          "turn_id": "access-old-turn",
+          "text": "visitor badge validity: 2 days.",
+          "subject": "visitor badge validity",
+          "value": "2 days",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "access-unknown",
+          "source_id": "access-unknown-source",
+          "turn_id": "access-unknown-turn",
+          "text": "visitor badge validity: not applicable.",
+          "subject": "visitor badge validity",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "access-new",
+          "source_id": "access-new-source",
+          "turn_id": "access-new-turn",
+          "text": "visitor badge validity: 5 days.",
+          "subject": "visitor badge validity",
+          "value": "5 days",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "access-future",
+          "source_id": "access-future-source",
+          "turn_id": "access-future-turn",
+          "text": "visitor badge validity: withdrawn.",
+          "subject": "visitor badge validity",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "access-new",
+        "value": "5 days"
+      }
+    },
+    {
+      "id": "workspace-historical",
+      "family": "workspace",
+      "subject": "meeting room reservation notice",
+      "query": "What was the meeting room reservation notice on 2026-09-30?",
+      "target_date": "2026-09-30",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "workspace-new",
+          "source_id": "workspace-new-source",
+          "turn_id": "workspace-new-turn",
+          "text": "meeting room reservation notice: 24 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "24 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "workspace-similar",
+          "source_id": "workspace-similar-source",
+          "turn_id": "workspace-similar-turn",
+          "text": "meeting room reservation notice archived training quiz: 75.",
+          "subject": "meeting room reservation notice archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-old",
+          "source_id": "workspace-old-source",
+          "turn_id": "workspace-old-turn",
+          "text": "meeting room reservation notice: 12 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "12 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-future",
+          "source_id": "workspace-future-source",
+          "turn_id": "workspace-future-turn",
+          "text": "meeting room reservation notice: withdrawn.",
+          "subject": "meeting room reservation notice",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "workspace-old",
+        "value": "12 hours"
+      }
+    },
+    {
+      "id": "workspace-not-yet-published",
+      "family": "workspace",
+      "subject": "meeting room reservation notice",
+      "query": "What was the meeting room reservation notice on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-11",
+      "records": [
+        {
+          "id": "workspace-future",
+          "source_id": "workspace-future-source",
+          "turn_id": "workspace-future-turn",
+          "text": "meeting room reservation notice: withdrawn.",
+          "subject": "meeting room reservation notice",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        },
+        {
+          "id": "workspace-new",
+          "source_id": "workspace-new-source",
+          "turn_id": "workspace-new-turn",
+          "text": "meeting room reservation notice: 24 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "24 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "workspace-old",
+          "source_id": "workspace-old-source",
+          "turn_id": "workspace-old-turn",
+          "text": "meeting room reservation notice: 12 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "12 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-similar",
+          "source_id": "workspace-similar-source",
+          "turn_id": "workspace-similar-turn",
+          "text": "meeting room reservation notice archived training quiz: 75.",
+          "subject": "meeting room reservation notice archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "workspace-not-yet-ingested",
+      "family": "workspace",
+      "subject": "meeting room reservation notice",
+      "query": "What was the meeting room reservation notice on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-13",
+      "records": [
+        {
+          "id": "workspace-unknown",
+          "source_id": "workspace-unknown-source",
+          "turn_id": "workspace-unknown-turn",
+          "text": "meeting room reservation notice: not applicable.",
+          "subject": "meeting room reservation notice",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "workspace-old",
+          "source_id": "workspace-old-source",
+          "turn_id": "workspace-old-turn",
+          "text": "meeting room reservation notice: 12 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "12 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-new",
+          "source_id": "workspace-new-source",
+          "turn_id": "workspace-new-turn",
+          "text": "meeting room reservation notice: 24 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "24 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "workspace-similar",
+          "source_id": "workspace-similar-source",
+          "turn_id": "workspace-similar-turn",
+          "text": "meeting room reservation notice archived training quiz: 75.",
+          "subject": "meeting room reservation notice archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        }
+      ],
+      "expected": {
+        "status": "abstained",
+        "evidence_id": null,
+        "value": null
+      }
+    },
+    {
+      "id": "workspace-observed-correction",
+      "family": "workspace",
+      "subject": "meeting room reservation notice",
+      "query": "What was the meeting room reservation notice on 2026-10-05?",
+      "target_date": "2026-10-05",
+      "cutoff": "2026-10-16",
+      "records": [
+        {
+          "id": "workspace-similar",
+          "source_id": "workspace-similar-source",
+          "turn_id": "workspace-similar-turn",
+          "text": "meeting room reservation notice archived training quiz: 75.",
+          "subject": "meeting room reservation notice archived training quiz",
+          "value": "75",
+          "effective_from": "2026-09-01",
+          "effective_to": null,
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-old",
+          "source_id": "workspace-old-source",
+          "turn_id": "workspace-old-turn",
+          "text": "meeting room reservation notice: 12 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "12 hours",
+          "effective_from": "2026-09-01",
+          "effective_to": "2026-10-01",
+          "published_at": "2026-09-01",
+          "ingested_at": "2026-09-02"
+        },
+        {
+          "id": "workspace-unknown",
+          "source_id": "workspace-unknown-source",
+          "turn_id": "workspace-unknown-turn",
+          "text": "meeting room reservation notice: not applicable.",
+          "subject": "meeting room reservation notice",
+          "value": "not applicable",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": null,
+          "ingested_at": "2026-10-02"
+        },
+        {
+          "id": "workspace-new",
+          "source_id": "workspace-new-source",
+          "turn_id": "workspace-new-turn",
+          "text": "meeting room reservation notice: 24 hours.",
+          "subject": "meeting room reservation notice",
+          "value": "24 hours",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-10-12",
+          "ingested_at": "2026-10-15"
+        },
+        {
+          "id": "workspace-future",
+          "source_id": "workspace-future-source",
+          "turn_id": "workspace-future-turn",
+          "text": "meeting room reservation notice: withdrawn.",
+          "subject": "meeting room reservation notice",
+          "value": "withdrawn",
+          "effective_from": "2026-10-01",
+          "effective_to": null,
+          "published_at": "2026-11-01",
+          "ingested_at": "2026-11-02"
+        }
+      ],
+      "expected": {
+        "status": "answered",
+        "evidence_id": "workspace-new",
+        "value": "24 hours"
+      }
+    }
+  ]
+}
