@@ -193,10 +193,11 @@ async def test_current_format_index_with_empty_chunk_ids_is_rejected(tmp_path):
 @pytest.mark.asyncio
 async def test_query_without_index(bm25_strategy, tmp_path):
     from kb_arena import settings
+    from kb_arena.strategies.base import IndexUnavailableError
 
     settings.settings.datasets_path = str(tmp_path / "empty")
-    result = await bm25_strategy.query("What is Lambda?")
-    assert "not built" in result.answer
+    with pytest.raises(IndexUnavailableError, match="not built"):
+        await bm25_strategy.query("What is Lambda?")
 
 
 @pytest.mark.asyncio
@@ -228,3 +229,18 @@ async def test_query_returns_relevant(bm25_strategy, sample_docs, tmp_path):
 def test_bm25_name():
     s = BM25Strategy()
     assert s.name == "bm25"
+
+
+async def test_unbuilt_bm25_is_an_execution_error_not_an_answer(
+    bm25_strategy, monkeypatch, tmp_path
+):
+    from kb_arena.benchmark.retriever_lab import RetrievalExecutionError, _retrieve_only
+    from kb_arena.settings import settings
+    from kb_arena.strategies.base import IndexUnavailableError
+
+    monkeypatch.setattr(settings, "datasets_path", str(tmp_path))
+    with pytest.raises(IndexUnavailableError, match="build-vectors"):
+        await bm25_strategy.query("a legitimate question", corpus="absent")
+    with pytest.raises(RetrievalExecutionError) as captured:
+        await _retrieve_only(bm25_strategy, "a legitimate question", 1, corpus="absent")
+    assert isinstance(captured.value.__cause__, IndexUnavailableError)

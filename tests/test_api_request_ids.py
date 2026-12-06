@@ -189,3 +189,24 @@ def test_an_explicit_docs_setting_overrides_debug():
 
     assert _resolve_docs_enabled(True, debug=False) is True
     assert _resolve_docs_enabled(False, debug=True) is False
+
+
+def test_unavailable_index_is_not_a_successful_chat_or_stream(client, monkeypatch, tmp_path):
+    from kb_arena.settings import settings
+    from kb_arena.strategies.bm25 import BM25Strategy
+
+    monkeypatch.setattr(settings, "datasets_path", str(tmp_path))
+    client.app.state.strategies["bm25"] = BM25Strategy()
+    body = {"query": "How long is a permit valid?", "strategy": "bm25"}
+    response = client.post("/chat", json=body, headers={"X-Request-ID": "missing-index-1"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "index_unavailable"
+    assert response.json()["error"]["request_id"] == "missing-index-1"
+    assert "build-vectors" not in response.text
+
+    with client.stream("POST", "/chat/stream", json=body) as stream:
+        data = "".join(stream.iter_text())
+    assert "event: error" in data
+    assert "index_unavailable" in data
+    assert "event: token" not in data
+    assert "event: done" not in data

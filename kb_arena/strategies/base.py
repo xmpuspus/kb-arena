@@ -45,6 +45,10 @@ def validate_top_k(top_k: int) -> None:
         raise ValueError(f"top_k must be between 1 and {MAX_RETRIEVAL_CANDIDATES}")
 
 
+class IndexUnavailableError(RuntimeError):
+    """The strategy cannot retrieve because the index is missing or unreadable."""
+
+
 class AnswerResult(BaseModel):
     """Unified answer result from any strategy."""
 

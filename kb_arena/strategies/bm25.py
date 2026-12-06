@@ -16,7 +16,12 @@ from rank_bm25 import BM25Okapi
 from kb_arena.models.document import Document
 from kb_arena.models.retrieval import RetrievalTrace, RetrievedChunk
 from kb_arena.settings import settings
-from kb_arena.strategies.base import AnswerResult, Strategy, validate_top_k
+from kb_arena.strategies.base import (
+    AnswerResult,
+    IndexUnavailableError,
+    Strategy,
+    validate_top_k,
+)
 
 log = logging.getLogger(__name__)
 BM25_INDEX_FORMAT_VERSION = 2
@@ -129,6 +134,9 @@ class BM25Strategy(Strategy):
             if path.exists():
                 try:
                     data = json.loads(path.read_text())
+                    if not isinstance(data, dict):
+                        log.warning("Corrupt BM25 index at %s: expected an object", path)
+                        continue
                     stored_corpus = data.get("corpus")
                     if (
                         data.get("format_version") != BM25_INDEX_FORMAT_VERSION
@@ -139,15 +147,25 @@ class BM25Strategy(Strategy):
                     # Format 2 always writes real section IDs. A present-but-empty list
                     # means the index is corrupt, and synthesising passage IDs here would
                     # score fabricated provenance against the expected chunks.
-                    chunk_ids = data["chunk_ids"]
-                    if not isinstance(chunk_ids, list) or len(chunk_ids) != len(data["sources"]):
-                        log.warning("Corrupt BM25 index at %s: chunk_ids mismatch sources", path)
+                    texts, sources, chunk_ids = (data[key] for key in combined)
+                    if (
+                        not all(isinstance(group, list) for group in (texts, sources, chunk_ids))
+                        or not texts
+                        or len(texts) != len(sources)
+                        or len(sources) != len(chunk_ids)
+                        or not all(
+                            isinstance(value, str) and value.strip()
+                            for group in (texts, sources, chunk_ids)
+                            for value in group
+                        )
+                    ):
+                        log.warning("Corrupt BM25 index at %s: invalid passages", path)
                         continue
-                    combined["texts"].extend(data["texts"])
-                    combined["sources"].extend(data["sources"])
+                    combined["texts"].extend(texts)
+                    combined["sources"].extend(sources)
                     combined["chunk_ids"].extend(chunk_ids)
                     loaded_paths.append(path)
-                except (json.JSONDecodeError, KeyError):
+                except (OSError, UnicodeError, json.JSONDecodeError, KeyError):
                     log.warning("Corrupt BM25 index at %s", path)
                     continue
 
@@ -166,10 +184,8 @@ class BM25Strategy(Strategy):
 
         selected_corpus = "" if corpus == "all" else corpus
         if not self._ensure_index(selected_corpus):
-            return AnswerResult(
-                answer="BM25 index not built. Run: kb-arena build-vectors --strategy bm25",
-                sources=[],
-                strategy=self.name,
+            raise IndexUnavailableError(
+                "BM25 index not built. Run: kb-arena build-vectors --strategy bm25"
             )
 
         # Retrieval phase
