@@ -141,7 +141,7 @@ Run `python -m kb_arena.benchmark.dated_replay` for 24 synthetic cases
 with source-level receipts. It checks whether evidence was observable
 at the cutoff and applicable on the date asked about, not whether a
 retrieval strategy wins on production data.
-[How to read the receipt](docs/dated-evidence-replay.md).
+[How to read the receipt](https://github.com/xmpuspus/kb-arena/blob/main/docs/dated-evidence-replay.md).
 
 ## A larger public corpus for method development
 
