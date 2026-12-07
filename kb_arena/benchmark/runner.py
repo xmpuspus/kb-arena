@@ -130,6 +130,7 @@ def _is_retryable(exc: BaseException) -> bool:
         "KeyError",
         "TypeError",
         "AttributeError",
+        "IndexUnavailableError",
     }
     if name in permanent:
         return False

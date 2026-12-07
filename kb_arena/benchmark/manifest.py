@@ -64,6 +64,42 @@ def qrels_fingerprint(corpus: str) -> str | None:
     return _digest(parsed)
 
 
+def corpus_input_fingerprint(corpus: str) -> str | None:
+    """SHA-256 of the processed source snapshot, not of strategy-specific index files.
+
+    Absolute workspace paths and generated index files are excluded. Record
+    order inside each JSONL file is preserved because it can affect tie breaks.
+    Missing, malformed, or unreadable inputs cannot produce comparable evidence.
+    """
+    root = Path(settings.datasets_path) / corpus / "processed"
+    digest = hashlib.sha256()
+    has_documents = False
+    try:
+        for path in sorted(root.glob("*.jsonl")):
+            digest.update(json.dumps(path.name).encode())
+            digest.update(b"\n")
+            with path.open(encoding="utf-8") as source:
+                for line in source:
+                    if not line.strip():
+                        continue
+                    record = json.loads(line)
+                    if not isinstance(record, dict):
+                        return None
+                    canonical = json.dumps(
+                        record,
+                        sort_keys=True,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                        allow_nan=False,
+                    )
+                    digest.update(canonical.encode())
+                    digest.update(b"\n")
+                    has_documents = True
+    except (OSError, UnicodeError, ValueError):
+        return None
+    return digest.hexdigest() if has_documents else None
+
+
 def judge_identity() -> dict[str, str]:
     """The provider and model that grade answers. The judge can sit on its own provider."""
     provider = settings.judge_provider or settings.llm_provider

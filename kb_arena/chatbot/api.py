@@ -47,6 +47,7 @@ from kb_arena.models.api import (
 )
 from kb_arena.models.benchmark import Question
 from kb_arena.settings import settings
+from kb_arena.strategies.base import IndexUnavailableError
 
 _REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -463,6 +464,16 @@ app.add_middleware(RequestIDMiddleware)
 app.include_router(tools_router)
 
 
+@app.exception_handler(IndexUnavailableError)
+async def index_unavailable_handler(request: Request, exc: IndexUnavailableError) -> JSONResponse:
+    error = ErrorDetail(
+        code="index_unavailable",
+        message="The retrieval index is unavailable.",
+        request_id=_request_id_for(request) or None,
+    )
+    return JSONResponse(status_code=503, content=ErrorResponse(error=error).model_dump())
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Consistent error envelope (Pattern 14 from PLAN.md), logged with the request id."""
@@ -559,8 +570,16 @@ async def chat_stream(body: ChatRequest, request: Request) -> EventSourceRespons
                 "event": "error",
                 "data": json.dumps(
                     {
-                        "code": "stream_error",
-                        "message": _public_error_message(exc),
+                        "code": (
+                            "index_unavailable"
+                            if isinstance(exc, IndexUnavailableError)
+                            else "stream_error"
+                        ),
+                        "message": (
+                            "The retrieval index is unavailable."
+                            if isinstance(exc, IndexUnavailableError)
+                            else _public_error_message(exc)
+                        ),
                         "request_id": _current_request_id() or None,
                     }
                 ),

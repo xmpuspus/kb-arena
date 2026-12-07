@@ -135,6 +135,14 @@ Graph from that run have zero chunk-level scores because their retrieved identif
 to the available labels. Those zeroes reflect gaps in the current evaluation, not evidence that the
 methods cannot retrieve useful context.
 
+### Replay dated evidence offline
+
+Run `python -m kb_arena.benchmark.dated_replay` for 24 synthetic cases
+with source-level receipts. It checks whether evidence was observable
+at the cutoff and applicable on the date asked about, not whether a
+retrieval strategy wins on production data.
+[How to read the receipt](https://github.com/xmpuspus/kb-arena/blob/main/docs/dated-evidence-replay.md).
+
 ## A larger public corpus for method development
 
 The repository includes a deterministic NIST SP 800-171 Revision 3 corpus built from the
