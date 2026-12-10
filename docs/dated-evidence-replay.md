@@ -1,6 +1,7 @@
 # Dated evidence replay
 
-Run the bundled offline fixture from a KB Arena checkout or installation:
+The PyPI 0.11.0 wheel predates this fixture. Follow the
+[source checkout setup](../CONTRIBUTING.md#development-setup), then run:
 
 ```bash
 python -m kb_arena.benchmark.dated_replay > dated-replay.json
