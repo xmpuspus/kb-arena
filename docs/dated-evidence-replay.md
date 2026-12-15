@@ -1,7 +1,9 @@
 # Dated evidence replay
 
-The PyPI 0.11.0 wheel predates this fixture. Follow the
-[source checkout setup](../CONTRIBUTING.md#development-setup), then run:
+Releases after 0.11.0 include this fixture. If you use 0.11.0, follow the
+[source checkout setup](../CONTRIBUTING.md#development-setup) first.
+
+Run the replay and save the receipt to `dated-replay.json`.
 
 ```bash
 python -m kb_arena.benchmark.dated_replay > dated-replay.json

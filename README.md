@@ -137,7 +137,8 @@ methods cannot retrieve useful context.
 
 ### Replay dated evidence offline
 
-From a source checkout, run `python -m kb_arena.benchmark.dated_replay` for 24 synthetic cases
+From a source checkout or a release after 0.11.0, run
+`python -m kb_arena.benchmark.dated_replay` for 24 synthetic cases
 with source-level receipts. It checks whether evidence was observable
 at the cutoff and applicable on the date asked about, not whether a
 retrieval strategy wins on production data.
