@@ -1,6 +1,9 @@
 # Dated evidence replay
 
-Run the bundled offline fixture from a KB Arena checkout or installation:
+Releases after 0.11.0 include this fixture. If you use 0.11.0, follow the
+[source checkout setup](../CONTRIBUTING.md#development-setup) first.
+
+Run the replay and save the receipt to `dated-replay.json`.
 
 ```bash
 python -m kb_arena.benchmark.dated_replay > dated-replay.json
