@@ -52,6 +52,17 @@ A run that fails, or takes longer than 420 seconds, counts as a miss. The report
 - The report states the size of gap that each comparison could detect.
 - After the runs start, we do not drop a question.
 
+### Changes on 2026-12-22, after an invalid start
+
+- We stopped the first IBM file-search sessions after 28 questions and discarded them.
+- Claude Code's search tool stops after 20 seconds. Our antivirus scans every file that a search opens.
+- With seven sessions at once, searches over the 28,481 IBM files took longer than that. They failed.
+- The search limit is now 120 seconds, and the session limit is 900 seconds.
+- At most two IBM sessions run at a time. Each row counts the searches that still timed out.
+- We run the first Wix repeat again, because its rows did not count timeouts.
+- The IBM set gets one repeat per system. One pass takes hours on this machine. Wix keeps three.
+- The report does not compare time between systems, because the load on the machine changed.
+
 ## Study 2: do questions that an AI writes pick the same winner as real questions?
 
 - Claude Sonnet 5.6 writes one test question for each of 100 random documents, three times per set.
