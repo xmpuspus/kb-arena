@@ -42,6 +42,9 @@ class DatasetAdapter(ABC):
     #: refuses to write inside the repository, whatever the caller asks for.
     download_only: bool = False
 
+    #: Set on a subclass whose `build` fetches the data and accepts `source`.
+    fetches: bool = False
+
     @property
     @abstractmethod
     def name(self) -> str:

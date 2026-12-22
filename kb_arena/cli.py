@@ -1917,6 +1917,9 @@ def datasets_command(
     destination: str = typer.Option(
         "", "--destination", help="Where the corpus goes. Required for a download-only set"
     ),
+    source: str = typer.Option(
+        "", "--source", help="Folder of files already downloaded, for a set that fetches"
+    ),
 ):
     """List the dataset adapters, or fetch one into a corpus.
 
@@ -1926,7 +1929,12 @@ def datasets_command(
     """
     from rich.table import Table
 
-    from kb_arena.adapters import ADAPTERS, LicenseRefusalError
+    from kb_arena.adapters import (
+        ADAPTERS,
+        ChecksumMismatchError,
+        FetchError,
+        LicenseRefusalError,
+    )
 
     if not name:
         table = Table(title="Dataset adapters")
@@ -1963,8 +1971,9 @@ def datasets_command(
 
     try:
         adapter.check_destination(_Path(destination), _Path.cwd())
-        manifest = adapter.build(_Path(destination))
-    except LicenseRefusalError as exc:
+        options = {"source": _Path(source)} if source and adapter.fetches else {}
+        manifest = adapter.build(_Path(destination), **options)
+    except (LicenseRefusalError, ChecksumMismatchError, FetchError) as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
     except NotImplementedError as exc:
@@ -1974,6 +1983,30 @@ def datasets_command(
         f"[green]{manifest.name}: {manifest.documents} documents, "
         f"{manifest.questions} questions[/green]"
     )
+    if adapter.fetches:
+        _print_corpus_commands(_Path(destination))
+
+
+def _print_corpus_commands(destination) -> None:
+    """The three commands that take a fetched corpus to a BM25 score."""
+    import shlex
+    from pathlib import Path
+
+    from kb_arena.settings import settings
+
+    target = destination.resolve()
+    corpus = shlex.quote(target.name)
+    prefix = ""
+    # The later commands find a corpus by name under the datasets path.
+    if target.parent != Path(settings.datasets_path).resolve():
+        prefix = f"KB_ARENA_DATASETS_PATH={shlex.quote(str(destination.parent))} "
+    console.print("Next:")
+    for command in (
+        f"ingest {shlex.quote(str(destination / 'raw'))} --corpus {corpus}",
+        f"build-vectors --corpus {corpus} --strategy bm25",
+        f"retriever-lab --corpus {corpus} --strategies bm25",
+    ):
+        console.print(f"  {prefix}kb-arena {command}", markup=False, soft_wrap=True)
 
 
 @app.command(name="label-chunks")

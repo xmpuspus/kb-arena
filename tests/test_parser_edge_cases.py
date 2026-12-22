@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from kb_arena.ingest.parsers.html import HtmlParser
 from kb_arena.ingest.parsers.markdown import (
     MarkdownParser,
@@ -438,6 +440,19 @@ def test_rst_xref_class_ref_type(tmp_path):
     docs = parser.parse(p, "test")
     all_links = [lk for s in docs[0].sections for lk in s.links]
     assert any(lk.ref_type == "class" for lk in all_links)
+
+
+@pytest.mark.parametrize("name", ["page.md", "page.rst"])
+def test_a_heading_with_non_ascii_letters_parses(tmp_path, name):
+    p = tmp_path / name
+    heading = "# Crédit Agricole" if name.endswith(".md") else "Crédit Agricole\n==============="
+    p.write_text(f"{heading}\n\nBody.\n", encoding="utf-8")
+
+    [doc] = MarkdownParser().parse(p, "test")
+
+    [section] = [s for s in doc.sections if s.content]
+    assert section.title == "Crédit Agricole"
+    assert section.id == "crdit-agricole"
 
 
 def test_rst_multiple_sections(tmp_path):

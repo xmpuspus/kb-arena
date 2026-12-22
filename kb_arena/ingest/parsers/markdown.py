@@ -22,6 +22,11 @@ _MD_TABLE_ROW = re.compile(r"^\|(.+)\|$")
 _MD_TABLE_SEP = re.compile(r"^\|[-| :]+\|$")
 
 
+def _section_slug(title: str) -> str:
+    # Section.id takes ASCII only, and slugify keeps letters such as "é".
+    return slugify(title.encode("ascii", "ignore").decode())
+
+
 def _parse_md_tables(lines: list[str]) -> list[Table]:
     tables = []
     i = 0
@@ -122,7 +127,7 @@ def _parse_markdown(text: str, source: str, corpus: str) -> list[Document]:
         content = "\n".join(_strip_code_and_tables(body_lines)).strip()
         code_blocks = _parse_md_code_blocks(body_lines)
         tables = _parse_md_tables(body_lines)
-        section_id = unique_id(slugify(title), seen_ids)
+        section_id = unique_id(_section_slug(title), seen_ids)
 
         sections.append(
             Section(
@@ -337,7 +342,7 @@ def _parse_rst(text: str, source: str, corpus: str) -> list[Document]:
         links = _extract_rst_xrefs("\n".join(body_lines))
         code_blocks = _extract_rst_code_blocks(body_lines)
         tables = _extract_rst_grid_tables(body_lines)
-        section_id = unique_id(slugify(title), seen_ids)
+        section_id = unique_id(_section_slug(title), seen_ids)
 
         sections.append(
             Section(

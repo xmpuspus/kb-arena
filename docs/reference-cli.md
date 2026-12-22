@@ -76,6 +76,7 @@ List the dataset adapters, or fetch one into a corpus.
 |---|---|
 | `--destination` | Where the corpus goes. Required for a download-only set |
 | `--name` | Adapter to fetch, or empty to list them |
+| `--source` | Folder of files already downloaded, for a set that fetches |
 
 ## `kb-arena demo`
 
