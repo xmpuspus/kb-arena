@@ -93,7 +93,9 @@ class IntentRouter:
     async def _llm_classify(
         self, query: str, history: list[dict] | None = None
     ) -> QueryIntent | None:
-        """Stage 2: Haiku call. Returns None on any failure."""
+        """Stage 2: Haiku call. Returns None on failure, and raises in Retriever Lab."""
+        from kb_arena.llm.client import is_retrieval_only
+
         if self._llm is None:
             return None
         try:
@@ -102,9 +104,14 @@ class IntentRouter:
                 system_prompt=CLASSIFY_SYSTEM,
                 allowed_values=[e.value for e in QueryIntent],
                 history=history,
+                # The route decides what Hybrid retrieves.
+                purpose="retrieval",
             )
             return QueryIntent(result)
         except Exception:
+            # A lab score over a silent regex route would measure another strategy.
+            if is_retrieval_only():
+                raise
             return None
 
     def _fallback_classify(self, query: str) -> QueryIntent:

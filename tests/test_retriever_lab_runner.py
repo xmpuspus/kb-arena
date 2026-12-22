@@ -321,8 +321,8 @@ async def test_retrieval_usage_is_per_question_and_includes_parallel_subcalls(mo
         async def query(self, question, top_k, corpus="all"):
             await asyncio.gather(
                 llm.generate(question, "", "rewrite", purpose="retrieval"),
-                llm.extract(question, "extract query entities"),
-                llm.classify(question, "route query"),
+                llm.extract(question, "extract query entities", purpose="retrieval"),
+                llm.classify(question, "route query", purpose="retrieval"),
             )
             await llm.generate(question, "passage", "answer", purpose="answer")
             return await super().query(question, top_k, corpus)

@@ -69,12 +69,38 @@ def _match_expected(chunk_id: str, expected: set[str]) -> str | None:
     return None
 
 
-def _match_source_ref(chunk_id: str, doc_id: str, expected: set[str]) -> str | None:
+def source_ref_targets(refs: set[str] | list[str]) -> set[str]:
+    """The references scoring reads from a question's `source_refs`."""
+    # "doc::" names no section, so it asks for the document.
+    target = {ref.removesuffix("::") for ref in refs} - {""}
+    # A document ref beside a section ref of the same document asks for that
+    # section. Keeping both left recall at 0.5 when the section was found.
+    return {ref for ref in target if not any(t.startswith(ref + "::") for t in target)}
+
+
+def _section_forms(chunk_id: str, doc_id: str, metadata: dict) -> list[str]:
+    """The ids that can name a chunk's section."""
+    forms = [chunk_id]
+    # QnA Pairs ids end in a pair counter. Dropping it keeps the counter from
+    # reading as a chunk number.
+    if chunk_id.startswith("qna:qna::"):
+        forms = [chunk_id.removeprefix("qna:qna::").rsplit("::", 1)[0]]
+    # An HTTP retriever can use any chunk_id, and names the section beside it.
+    section = metadata.get("source_section_id")
+    if doc_id and section:
+        forms.append(f"{doc_id}::{section}")
+    return forms
+
+
+def _match_source_ref(
+    chunk_id: str, doc_id: str, expected: set[str], metadata: dict | None = None
+) -> str | None:
     """Match section ancestry or an explicit document id, preserving boundaries."""
     sections = {ref for ref in expected if "::" in ref}
-    section = _match_expected(chunk_id, sections)
-    if section is not None:
-        return section
+    for form in _section_forms(chunk_id, doc_id, metadata or {}):
+        section = _match_expected(form, sections)
+        if section is not None:
+            return section
     documents = {ref for ref in expected if ref and "::" not in ref}
     for candidate in _candidate_ids(doc_id):
         if candidate in documents:
@@ -86,7 +112,12 @@ MATCH_CLASSES = ("strict", "parent", "doc", "unmapped")
 
 
 def match_class(
-    chunk_id: str, expected: set[str], *, doc_level: bool = False, doc_id: str = ""
+    chunk_id: str,
+    expected: set[str],
+    *,
+    doc_level: bool = False,
+    doc_id: str = "",
+    metadata: dict | None = None,
 ) -> str:
     """How a retrieved chunk matched the ground truth, if it did.
 
@@ -100,12 +131,12 @@ def match_class(
     if not expected:
         return "unmapped"
     if doc_level:
-        matched = _match_source_ref(chunk_id, doc_id, expected)
+        matched = _match_source_ref(chunk_id, doc_id, expected, metadata)
         if matched is None:
             return "unmapped"
         if "::" not in matched:
             return "doc"
-        expected = {matched}
+        return "strict" if matched in _candidate_ids(chunk_id) else "parent"
     for cand in _candidate_ids(chunk_id):
         if cand and cand in expected:
             return "strict"
@@ -293,7 +324,8 @@ def compute_all(
     """Compute the IR metric bundle for one query.
 
     If `expected_ids` is empty and `expected_doc_ids` is provided, falls back
-    to doc-level matching. `judged_nonrelevant` is the set of chunks the
+    to matching those references, each a section or a whole document.
+    `judged_nonrelevant` is the set of chunks the
     labeler explicitly judged not relevant (bpref input); when omitted, a
     TREC-bpref-10-style proxy is used (retrieved-but-unjudged items).
     `expected_relevance` lifts NDCG to graded relevance when provided;
@@ -304,10 +336,7 @@ def compute_all(
     # read the chunks and rejected them. Falling back to the document then
     # awards relevance the judgments contradict.
     if not expected_ids and expected_doc_ids and not judged_nonrelevant:
-        target = {ref for ref in expected_doc_ids if ref}
-        # A document ref beside a section ref of the same document asks for that
-        # section. Keeping both left recall at 0.5 when the section was found.
-        target = {ref for ref in target if not any(t.startswith(ref + "::") for t in target)}
+        target = source_ref_targets(expected_doc_ids)
         # Each miss keeps its own id, so bpref's negative proxy counts every miss.
         # One shared id made the proxy set size 1, and any miss above a hit then
         # zeroed that hit's term. The prefix has no "::" and starts no target.
@@ -315,7 +344,7 @@ def compute_all(
         while any(t.startswith(prefix) for t in target):
             prefix += "_"
         ids_in_top_k = [
-            _match_source_ref(c.chunk_id, c.doc_id, target) or f"{prefix}{i}"
+            _match_source_ref(c.chunk_id, c.doc_id, target, c.metadata) or f"{prefix}{i}"
             for i, c in enumerate(retrieved)
         ]
         fallback = True

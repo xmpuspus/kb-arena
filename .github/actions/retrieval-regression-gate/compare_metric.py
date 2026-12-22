@@ -103,6 +103,25 @@ def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) ->
     return identity["question_count"]
 
 
+def _unscored(run: dict, corpus: str, strategy: str, summary: dict) -> int:
+    """Questions that ran with no ground truth. The rows are the witness when present."""
+    rows = run.get("questions")
+    if isinstance(rows, list):
+        return len(
+            {
+                str(row.get("question_id"))
+                for row in rows
+                if isinstance(row, dict)
+                and row.get("corpus") == corpus
+                and row.get("strategy") == strategy
+                and row.get("match_level") == "unscored"
+                and row.get("execution_error") is None
+            }
+        )
+    count = summary.get("unscored")
+    return count if type(count) is int and count >= 0 else 0
+
+
 def main() -> None:
     metric = os.environ["METRIC"]
     threshold = _finite(os.environ["THRESHOLD"], "THRESHOLD")
@@ -118,6 +137,8 @@ def main() -> None:
                 f"the gate ran with {field}={expected!r}"
             )
 
+    if run.get("stopped_by_cost_cap") is True:
+        sys.exit("The fresh run was stopped by the cost cap, so it is not a complete run")
     expected_count = _check_input_identity(baseline, run, corpus, top_k)
     by_strategy = run.get("corpora", {}).get(corpus, {})
     failures = []
@@ -146,7 +167,9 @@ def main() -> None:
             failures.append(f"{strategy}: fresh run contains execution errors or an invalid count")
             continue
         if expected_count is not None and (
-            errors is None or type(count) is not int or count != expected_count
+            errors is None
+            or type(count) is not int
+            or count + _unscored(run, corpus, strategy, strategy_result) != expected_count
         ):
             failures.append(f"{strategy}: fresh run did not score all {expected_count} questions")
             continue

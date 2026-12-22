@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -573,7 +574,7 @@ def test_writing_a_bundle_refuses_what_checking_it_would_reject(tmp_path, monkey
     (results / "retriever_lab.json").write_text(json.dumps(data))
 
     result = subprocess.run(
-        ["python3", "-m", "kb_arena.cli", "evidence"]
+        [sys.executable, "-m", "kb_arena.cli", "evidence"]
         + ["--corpus", "aws-compute", "--run-id", "stale"],
         capture_output=True,
         text=True,

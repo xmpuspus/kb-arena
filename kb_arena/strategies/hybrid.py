@@ -116,6 +116,10 @@ class HybridStrategy(Strategy):
                 intent = await self._router.classify(question, history)
                 return intent.value if hasattr(intent, "value") else str(intent)
             except Exception as exc:
+                from kb_arena.llm.client import is_retrieval_only
+
+                if is_retrieval_only():
+                    raise
                 logger.warning("Intent router failed, using keyword fallback: %s", exc)
 
         q = question.lower()

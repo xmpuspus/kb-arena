@@ -100,3 +100,54 @@ should read `download_only` instead of `redistributable`, or check both.
 reads "The  extra is required. Install with: pip install 'kb-arena'", which names no extra and
 installs the wrong thing. The brackets need the Rich escape, the way the new `kb-arena mcp` command
 escapes them.
+
+## Fixed in 0.12.0, found while testing the keyless agent path on 2026-11-01
+
+### A question with only section-level `source_refs` scores zero, even when the retriever finds its section
+
+`compute_all` in `kb_arena/benchmark/ir_metrics.py` falls back to document matching when a question
+has no `expected_chunks`. The fallback compares each chunk's `doc_id` with `expected_doc_ids`. A
+corpus question stores `source_refs` in the `doc::section` form, so `methodology` never matches
+`methodology::retrieval-only`. `_match_expected` strips suffixes from the retrieved id only, and a
+document id has no suffix to strip.
+
+The 0.11.0 wheel shows it on a three-file corpus with three hand-written questions and BM25. For
+question `mydocs-t1-002`, BM25 returned `methodology::retrieval-only` at rank 4, and the question's
+only reference is `methodology::retrieval-only`. Recall@5, Hit@5 and MRR all read 0.0.
+`retriever-lab` printed `bm25: n=3, mean Recall@5=0.000` and gave no sign that no chunk labels
+existed. An agent that reads that line concludes that BM25 failed.
+
+0.12.0 matches a section reference to the retrieved section and to any chunk inside it, and never to
+a sibling section. Each record in `retriever_lab.json` has a `match_level` field, and the console
+says "scored without chunk labels". A question with no ground truth stays out of the means, and a
+run with nothing to score prints "cannot score" and exits 3.
+`tests/test_keyless_scoring_acceptance.py` drives this through the CLI on a three-file corpus.
+
+### Retriever Lab turns off the model calls that HyDE, Multi-Query and Agentic need to retrieve
+
+`_PatchLLMClient` in `kb_arena/benchmark/retriever_lab.py` sets `_retrieval_only_mode` for every
+model call inside `query()`. That mode exists to skip the final answer. HyDE, Multi-Query and
+Agentic also call the model to choose what to retrieve. `_retrieve_only` refuses only `pageindex`.
+HyDE raises when its rewrite is empty, and the Agentic judge (`kb_arena/strategies/agentic.py:188`)
+gets empty text. So a Retriever Lab number for Agentic does not measure an agentic loop.
+
+0.12.0 skips only a call marked as the final answer. An unmarked `generate()`, `classify()` or
+`extract()` call skips too. The HyDE rewrite, the Multi-Query split, the Agentic judge, the Hybrid
+router call and the QISS split (when `KB_ARENA_QISS_DECOMPOSE` is on) run. The trace records their
+tokens and cost. So Retriever Lab numbers for those strategies before 0.12.0 measured them without
+that step. `tests/test_retrieval_time_calls_acceptance.py` holds the contract.
+
+## Open, found by the review of the section-reference scoring
+
+### `benchmark` and `optimize` count an unscored question as 0.0
+
+The tools cannot score a question that lacks both `expected_chunks` and `source_refs`. Retriever Lab
+leaves it out of the means. `kb_arena/benchmark/runner.py` and `_score_trial` in
+`kb_arena/benchmark/optimizer.py` still add its zeros to their means. With three hits and one such
+question, the lab reports Recall@5 1.0, and the other two commands report 0.75.
+
+### A QISS benchmark row omits the cost of the split
+
+`_maybe_decompose` in `kb_arena/strategies/quantum/qiss.py` drops the usage of its model call. With
+`KB_ARENA_QISS_DECOMPOSE` on, `kb-arena benchmark` reports a lower cost than the run spent, and its
+cost cap does not count that call. Retriever Lab counts it.

@@ -1595,7 +1595,13 @@ def retriever_lab(
         "pool; pass this flag to force it for any run.",
     ),
 ):
-    """Run retrieval-only benchmark with classical IR metrics. ~10x cheaper than `benchmark`."""
+    """Run the retrieval-only benchmark. Some strategies make paid model calls, under the cost cap.
+
+    No answer is generated. HyDE, Multi-Query, Agentic, the Hybrid router (for a
+    question its keywords miss) and QISS with KB_ARENA_QISS_DECOMPOSE call a model
+    to choose what to retrieve. KB_ARENA_BENCHMARK_COST_CAP_USD caps that spend
+    (0 means no cap). A run the cap stops exits 1.
+    """
     import asyncio as _asyncio
 
     from kb_arena.benchmark.retriever_lab import run_retriever_lab
@@ -2267,11 +2273,15 @@ def optimize(
     """Automated retrieval-strategy hyperparameter search.
 
     Sweeps chunk size, top-k, embedding provider and reranker backend per
-    strategy, scores each configuration on a retrieval IR metric (retrieval-only,
-    ~10x cheaper than `benchmark`), and reports the tuned optimum and its delta
-    versus the current defaults. QnA Pairs and RAPTOR reuse their prebuilt indexes
-    and sweep top-k only, so optimization never regenerates LLM-built artifacts.
-    `--dry-run` needs no API keys.
+    strategy, scores each configuration on a retrieval IR metric (no answer is
+    generated), and reports the tuned optimum and its delta versus the current
+    defaults. QnA Pairs and RAPTOR reuse their prebuilt indexes and sweep top-k
+    only, so optimization never regenerates LLM-built artifacts.
+
+    HyDE, Multi-Query, Agentic, the Hybrid router and QISS with
+    KB_ARENA_QISS_DECOMPOSE make paid model calls for each question in each trial.
+    KB_ARENA_BENCHMARK_COST_CAP_USD caps that spend (0 means no cap). A sweep the
+    cap stops writes no recommendation and exits 1. `--dry-run` needs no API keys.
     """
 
     if seed != -1:
