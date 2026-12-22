@@ -4,6 +4,36 @@ All notable changes to KB Arena.
 
 ## [Unreleased]
 
+### Fixed
+- A question whose only labels are section-level `source_refs` scored 0.0, even
+  when the retriever returned its section. On a fresh 0.11.0 install, BM25 found
+  the labelled section at rank 4, and Recall@5 read 0.000. A section reference
+  now matches that section and any chunk inside it, and never a sibling section.
+- Retriever Lab now says how it scored. Each record has a `match_level`:
+  "chunk", "section", "document" or "unscored". The console says "scored without
+  chunk labels" when a fallback ran.
+- A question without ground truth stays out of the means. When Retriever Lab
+  cannot score any question, it prints "cannot score" and exits 3. The means are
+  then `null`, not 0.0.
+- Retriever Lab blanked every model call. HyDE and Multi-Query skipped their
+  rewrite, Agentic skipped its judge, and QISS skipped its split
+  (`KB_ARENA_QISS_DECOMPOSE`). The lab now skips only the final answer.
+- The trace records the tokens and cost of the calls that choose what to
+  retrieve, in `retrieval_tokens` and `retrieval_cost_usd`. Earlier Retriever
+  Lab numbers for those strategies measured them without that step. Lab runs of
+  those strategies now cost money.
+
+### Changed
+- `LLMClient.generate()` takes `purpose="retrieval"` or `"answer"`. The default
+  is "answer", which Retriever Lab skips. A strategy that forgets the mark
+  cannot spend money in the lab.
+
+### Added
+- Added a dated evidence replay. It rebuilds BM25 from the documents that
+  existed at a cutoff date.
+- Added a strict mode to the regression gate. It refuses a baseline that
+  recorded different inputs.
+
 ## [0.11.0] - 2026-09-05 - Nineteen strategies, and a run that repeats itself
 
 Forty-two pull requests. The one Critical and all thirteen High findings from
