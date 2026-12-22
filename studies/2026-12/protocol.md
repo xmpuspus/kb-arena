@@ -1,0 +1,72 @@
+# Protocol for the December 2026 studies
+
+We wrote this on 2026-12-22, before the runs below started. A pilot on the same day used 100 other
+Wix questions. These studies do not use the pilot's results.
+
+## Study 1: does Claude Code need a search index to find the right documents?
+
+### Documents and questions
+
+| Set | Documents | Words | Questions used | Who asked, and who marked the needed documents |
+| --- | ---: | ---: | ---: | --- |
+| WixQA | 6,221 | 2.3 million | 200 | Wix customers asked. Wix support experts wrote the answers and chose the articles. |
+| TechQA-RAG-Eval | 28,481 | 12.8 million | 200 | People asked on IBM developer forums. The accepted answer linked the document. |
+
+- Wix, first half: the 100 questions from support tickets that the pilot did not use.
+- Wix, second half: 100 of the 200 questions from support chats, drawn once with seed 20261222.
+- TechQA: 200 of the 610 answerable questions, drawn once with the same seed.
+
+### Systems
+
+1. **Claude Code, files only.** It has its own Grep, Glob and Read tools.
+2. **Claude Code plus an index.** It has a shell, Read, and a search command over the documents.
+3. **Keyword search.** BM25, one search per question.
+4. **Meaning-based search.** bge-base-en-v1.5 embeddings, one search per question.
+5. **Both combined.** Reciprocal rank fusion of 3 and 4. System 2 uses this index.
+6. **A search that Claude Code built.** Three builds per document set, each scored on the same questions.
+7. **Claude from memory.** It answers and cannot open the documents. This shows what it already knew.
+
+Systems 1, 2 and 7 use Claude Haiku 5.5 at medium effort. System 6 uses Claude Sonnet 5.6. Systems 1
+and 2 run three times on every question. Each question runs in a new session without user settings.
+
+### Measures
+
+- **Main measure:** the share of the needed documents in the first five that a system returns.
+- The score of a question is its mean over the three repeats.
+- **Second measure:** the share of answers that a grader marks correct.
+- The grader is a GPT model in Codex. It sees the question, the reference answer and one answer.
+- The grader does not see which system wrote the answer.
+- A second grader from Anthropic marks a random part. The report gives their agreement.
+- **Also reported:** time, input tokens and list price per question.
+
+A run that fails, or takes longer than 420 seconds, counts as a miss. The report counts those runs.
+
+### Decision rule
+
+- The main comparison is system 1 against system 2, for each document set.
+- The report uses a paired bootstrap over questions and gives a 95% range.
+- If the range includes zero, the report says that the data does not separate the two systems.
+- It does not say that they are equal.
+- In that case, the report states the most that files only could lose, from the end of the range.
+- The claim "an index adds little" needs that worst case to be under 10 points.
+- The report states the size of gap that each comparison could detect.
+- After the runs start, we do not drop a question.
+
+## Study 2: do questions that an AI writes pick the same winner as real questions?
+
+- Claude Sonnet 5.6 writes one test question for each of 100 random documents, three times per set.
+- The prompt is one line. It asks for test questions for a search system over these documents.
+- Keyword search and meaning-based search then answer the AI-written and the real questions.
+- Real questions: all 400 in WixQA and all 610 in TechQA.
+- WixQA also has questions that an AI wrote in 2025. The study scores 400 of those too.
+- **Main measure:** the gap between the two searches in recall at 5.
+- The AI-written exam works if its gap has the same sign as the real gap, and the ranges overlap.
+- **Second measure:** the level. An exam that is much easier than real questions gives a false pass.
+
+## Limits: two English support collections, both public
+
+- They cover two support collections in English. They do not cover code, legal text or scanned files.
+- Both sets are public, so Claude can know parts of them. System 7 measures that for answers.
+- The marks show the documents that an expert or a forum answer used.
+- Another document can also hold the answer. It counts as a miss.
+- One vendor's agent runs in Study 1. Other agents can differ.
