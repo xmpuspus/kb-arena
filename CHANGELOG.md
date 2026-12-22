@@ -15,18 +15,35 @@ All notable changes to KB Arena.
 - A question without ground truth stays out of the means. When Retriever Lab
   cannot score any question, it prints "cannot score" and exits 3. The means are
   then `null`, not 0.0.
-- Retriever Lab blanked every model call. HyDE and Multi-Query skipped their
-  rewrite, Agentic skipped its judge, and QISS skipped its split
-  (`KB_ARENA_QISS_DECOMPOSE`). The lab now skips only the final answer.
+- Retriever Lab and `optimize` blanked every model call. HyDE and Multi-Query
+  skipped their rewrite, Agentic skipped its judge, Hybrid skipped its router
+  call, and QISS skipped its split (`KB_ARENA_QISS_DECOMPOSE`). Both commands
+  now skip only the final answer.
 - The trace records the tokens and cost of the calls that choose what to
-  retrieve, in `retrieval_tokens` and `retrieval_cost_usd`. Earlier Retriever
-  Lab numbers for those strategies measured them without that step. Lab runs of
-  those strategies now cost money.
+  retrieve, in `retrieval_tokens` and `retrieval_cost_usd`. A question that
+  fails after a paid call keeps both in its error row. Earlier numbers for those
+  strategies measured them without that step.
+- In Retriever Lab and `optimize`, a failed Hybrid router call or QISS split is
+  now an error. Elsewhere both keep their fallback.
+- A section reference also matches QnA Pairs chunk ids, and HTTP retriever
+  chunks through `source_doc_id` and `source_section_id`. A reference that ends
+  in `::` counts as the document.
+- The regression gate and the evidence bundle accept a whole run that has
+  unscored questions.
+- An Ollama call costs zero.
 
 ### Changed
-- `LLMClient.generate()` takes `purpose="retrieval"` or `"answer"`. The default
-  is "answer", which Retriever Lab skips. A strategy that forgets the mark
-  cannot spend money in the lab.
+- **`retriever-lab` and `optimize` can now cost money.** HyDE, Multi-Query,
+  Agentic, Hybrid (when its keyword scan does not match) and QISS with
+  `KB_ARENA_QISS_DECOMPOSE` make paid model calls in both commands. `optimize`
+  makes them for each question in each trial.
+- `KB_ARENA_BENCHMARK_COST_CAP_USD` (default 10, 0 means no cap) now also caps
+  the model spend of both commands. A stopped run records
+  `stopped_by_cost_cap: true` and exits 1. The regression gate and the evidence
+  bundle refuse a stopped lab run.
+- `LLMClient.generate()`, `classify()` and `extract()` take
+  `purpose="retrieval"` or `"answer"`. The default is "answer", which Retriever
+  Lab and `optimize` skip.
 
 ### Added
 - Added a dated evidence replay. It rebuilds BM25 from the documents that

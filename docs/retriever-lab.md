@@ -85,7 +85,44 @@ Strategies emit chunks at different granularities:
 
 The IR metrics module performs hierarchical matching: a section-level expected ID matches any sub-chunk under it. It also strips known strategy-namespace prefixes (`L0:`, `L1:`, `L2:`, `qna:`, `graph:`, `pageindex:`) so RAPTOR L0 chunks score equivalently to naive_vector chunks pointing at the same content.
 
-Doc-level fallback: if a question has no chunk-level labels, the matcher falls back to checking `chunk.doc_id ∈ ground_truth.source_refs`. Useful when chunk labels don't exist yet but you have document-level references.
+## Scoring without chunk labels
+
+For a question without chunk-level labels, the lab reads `ground_truth.source_refs`:
+
+- A section reference (`doc::section`) matches that section and any chunk inside it. It never matches a sibling section.
+- A document reference (`doc`) matches any section of that document.
+- The lab cannot score a question with neither. It leaves that question out of the means.
+
+A QnA Pairs chunk matches the section of its pair. An HTTP retriever chunk matches through
+`source_doc_id` and `source_section_id`, with any `chunk_id`. A section reference cannot
+match a RAPTOR cluster summary. It also cannot match a graph record without a source section.
+
+Each record in `retriever_lab.json` has a `match_level`: "chunk", "section", "document"
+or "unscored". The console prints "scored without chunk labels" after a fallback. When a
+run mixes levels, the console also prints a count for each level.
+
+## Paid model calls and the cost cap
+
+The lab does not generate answers. Some strategies call a model to choose what to retrieve.
+Those calls cost money in `retriever-lab` and in `optimize`:
+
+- HyDE, Multi-Query and Agentic.
+- Hybrid, when its keyword scan does not match a question.
+- QISS, when `KB_ARENA_QISS_DECOMPOSE` is on.
+- An HTTP retriever or plugin that spends its own money.
+
+`KB_ARENA_BENCHMARK_COST_CAP_USD` caps the model spend of one run. The default is 10, and 0
+means no cap. The cap does not count embedding calls. Calls already in flight finish, so a
+run can end a little over the cap. A stopped run records `stopped_by_cost_cap: true`. It is
+not a complete run.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Every selected question ran, and each strategy met `--min-recall` |
+| 1 | A retrieval error, a recall below `--min-recall`, or a stop at the cost cap |
+| 3 | The lab cannot score any question |
 
 ## Adding labels to your own corpus
 

@@ -104,6 +104,11 @@ def _record_retrieval_usage(response: LLMResponse) -> LLMResponse:
     return response
 
 
+def is_retrieval_only() -> bool:
+    """True inside a Retriever Lab or optimize run, where no answer is generated."""
+    return _retrieval_only_mode.get()
+
+
 _RETRYABLE_HTTP_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 _BACKOFF_CAP_S = 30.0
 _BACKOFF_JITTER_S = 0.5
@@ -228,9 +233,13 @@ class LLMClient:
         system_prompt: str,
         allowed_values: list[str] | None = None,
         history: list[dict] | None = None,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> str:
         """Cheap classification call. Fast model, ~20 tokens, <50ms."""
+        if _retrieval_only_mode.get() and purpose == "answer":
+            return ""
         user_content = query
         if history:
             turns = history[-6:]  # last 6 turns
@@ -238,7 +247,8 @@ class LLMClient:
             user_content = f"Conversation:\n{ctx}\n\nCurrent query: {query}"
 
         resp = await self._call("fast", system_prompt, user_content, max_tokens=100, **kwargs)
-        _record_retrieval_usage(resp)
+        if purpose == "retrieval":
+            _record_retrieval_usage(resp)
         result = resp.text.strip().lower()
 
         if allowed_values:
@@ -269,10 +279,15 @@ class LLMClient:
         self,
         text: str,
         system_prompt: str,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
         """Entity/relationship extraction. Generate model, structured output."""
-        return _record_retrieval_usage(await self._call("generate", system_prompt, text, **kwargs))
+        if _retrieval_only_mode.get() and purpose == "answer":
+            return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
+        response = await self._call("generate", system_prompt, text, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def judge(
         self,
@@ -348,12 +363,17 @@ class LLMClient:
             max_tokens=max_tokens,
             temperature=temperature,
         )
-        cost = _compute_cost(
-            model,
-            resp.input_tokens,
-            resp.output_tokens,
-            resp.cache_creation_tokens,
-            resp.cache_read_tokens,
+        # A local model has no price, and an unlisted name would take Sonnet's.
+        cost = (
+            0.0
+            if provider_name == "ollama"
+            else _compute_cost(
+                model,
+                resp.input_tokens,
+                resp.output_tokens,
+                resp.cache_creation_tokens,
+                resp.cache_read_tokens,
+            )
         )
         return LLMResponse(
             text=resp.text,
@@ -438,12 +458,16 @@ class LLMClient:
         if raw is None:
             raw = getattr(self._provider, "last_stream_response", None)
         if raw is not None:
-            cost = _compute_cost(
-                model,
-                raw.input_tokens,
-                raw.output_tokens,
-                raw.cache_creation_tokens,
-                raw.cache_read_tokens,
+            cost = (
+                0.0
+                if self._provider_name == "ollama"
+                else _compute_cost(
+                    model,
+                    raw.input_tokens,
+                    raw.output_tokens,
+                    raw.cache_creation_tokens,
+                    raw.cache_read_tokens,
+                )
             )
             self._last_stream_usage = LLMResponse(
                 text="",

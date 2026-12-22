@@ -113,6 +113,7 @@ class StrategyResult(BaseModel):
     row_digest: str = "none"
     rows_unidentified: bool = False
     duplicate_ids: bool = False
+    unscored_rows: int = 0
     summary: dict = Field(default_factory=dict)
 
     @property
@@ -211,6 +212,7 @@ class LabRun(BaseModel):
     unreadable_corpora: list[str] = Field(default_factory=list)
     corpora_named: list[str] = Field(default_factory=list)
     execution_error: dict = Field(default_factory=dict)
+    stopped_by_cost_cap: bool = False
 
     @property
     def complete(self) -> bool:
@@ -241,6 +243,8 @@ class LabRun(BaseModel):
         A strategy nothing proves, and a strategy the file lost, both refuse the
         whole corpus, because a bundle covers them all.
         """
+        if self.stopped_by_cost_cap:
+            return None, "was stopped by the cost cap, so it is not a complete run"
         if corpus in self.unreadable_corpora:
             return None, "holds no readable summary for this corpus"
         lost = [s for c, s in self.unreadable_strategies if c == corpus]
@@ -272,6 +276,10 @@ class LabRun(BaseModel):
                 f"no one count describes what the bundle covers"
             )
         return counts.pop(), ""
+
+    def unscored_for(self, corpus: str) -> int:
+        """Questions the rows show as run with no ground truth, the fewest of any strategy."""
+        return min((r.unscored_rows for r in self.for_corpus(corpus)), default=0)
 
 
 class BenchmarkRun(BaseModel):
@@ -318,8 +326,8 @@ def _run_id_in(data: dict) -> str:
     return raw.strip() if isinstance(raw, str) and raw.strip() else ""
 
 
-def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, bool]]:
-    """Per corpus and strategy: rows scored, their digest, and two ways the ids fail.
+def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, bool, int]]:
+    """Per corpus and strategy: rows scored, their digest, two ways the ids fail, and unscored.
 
     The lab writes one row per question it tried, so the rows say which questions
     a strategy scored. Two short runs of the same size that covered different
@@ -330,6 +338,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
     ids: dict[tuple[str, str], list[str]] = {}
     unidentified: set[tuple[str, str]] = set()
     distinct: dict[tuple[str, str], set[str]] = {}
+    unscored: dict[tuple[str, str], set[str]] = {}
     rows = data.get("questions")
     # A container that is not a list carries no rows. Iterating it raised
     # TypeError on `{"questions": 42}`, and a reader that crashes tells a
@@ -344,9 +353,13 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
         # strategy with no witness at all.
         ids.setdefault(pair, [])
         distinct.setdefault(pair, set())
-        if row.get("execution_error") is not None or row.get("match_level") == "unscored":
+        if row.get("execution_error") is not None:
             continue
         qid = row.get("question_id")
+        if row.get("match_level") == "unscored":
+            if isinstance(qid, str) and qid.strip():
+                unscored.setdefault(pair, set()).add(json.dumps(qid))
+            continue
         # `str()` maps null to "None", the same text a real id of "None" gives,
         # so two different question sets hashed alike. JSON keeps them apart.
         if not isinstance(qid, str) or not qid.strip():
@@ -362,6 +375,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
             question_digest(scored),
             pair in unidentified,
             len(distinct[pair]) < len(scored),
+            len(unscored.get(pair, set()) - distinct[pair]),
         )
         for pair, scored in ids.items()
     }
@@ -394,7 +408,9 @@ def read_lab_run(data: dict) -> LabRun:
                 unreadable_strategies.append((str(corpus_name), str(strategy)))
                 continue
             pair = (str(corpus_name), str(strategy))
-            row_count, digest, unidentified, duplicated = rows.get(pair, (0, "none", False, False))
+            row_count, digest, unidentified, duplicated, unscored = rows.get(
+                pair, (0, "none", False, False, 0)
+            )
             claimed = summary.get("questions")
             results.append(
                 StrategyResult(
@@ -406,6 +422,7 @@ def read_lab_run(data: dict) -> LabRun:
                     row_digest=digest,
                     rows_unidentified=unidentified,
                     duplicate_ids=duplicated,
+                    unscored_rows=unscored,
                     summary=summary,
                 )
             )
@@ -427,6 +444,7 @@ def read_lab_run(data: dict) -> LabRun:
         unreadable_corpora=unreadable_corpora,
         corpora_named=[str(name) for name in corpora],
         execution_error=error if isinstance(error, dict) else {},
+        stopped_by_cost_cap=data.get("stopped_by_cost_cap") is True,
     )
 
 

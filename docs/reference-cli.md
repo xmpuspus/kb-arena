@@ -231,7 +231,7 @@ Generate benchmark report from results JSON.
 
 ## `kb-arena retriever-lab`
 
-Run retrieval-only benchmark with classical IR metrics. ~10x cheaper than `benchmark`.
+Run the retrieval-only benchmark. Some strategies make paid model calls, under the cost cap.
 
 | Option | What it does |
 |---|---|

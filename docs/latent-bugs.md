@@ -131,8 +131,23 @@ Agentic also call the model to choose what to retrieve. `_retrieve_only` refuses
 HyDE raises when its rewrite is empty, and the Agentic judge (`kb_arena/strategies/agentic.py:188`)
 gets empty text. So a Retriever Lab number for Agentic does not measure an agentic loop.
 
-0.12.0 skips only a call marked as the final answer. An unmarked call skips too, so a missed mark
-cannot spend money in the lab. The HyDE rewrite, the Multi-Query split, the Agentic judge and the
-QISS split (when `KB_ARENA_QISS_DECOMPOSE` is on) run, and the trace records their tokens and cost.
-So Retriever Lab numbers for those strategies before 0.12.0 measured them without that step.
-`tests/test_retrieval_time_calls_acceptance.py` holds the contract.
+0.12.0 skips only a call marked as the final answer. An unmarked `generate()`, `classify()` or
+`extract()` call skips too. The HyDE rewrite, the Multi-Query split, the Agentic judge, the Hybrid
+router call and the QISS split (when `KB_ARENA_QISS_DECOMPOSE` is on) run. The trace records their
+tokens and cost. So Retriever Lab numbers for those strategies before 0.12.0 measured them without
+that step. `tests/test_retrieval_time_calls_acceptance.py` holds the contract.
+
+## Open, found by the review of the section-reference scoring
+
+### `benchmark` and `optimize` count an unscored question as 0.0
+
+The tools cannot score a question that lacks both `expected_chunks` and `source_refs`. Retriever Lab
+leaves it out of the means. `kb_arena/benchmark/runner.py` and `_score_trial` in
+`kb_arena/benchmark/optimizer.py` still add its zeros to their means. With three hits and one such
+question, the lab reports Recall@5 1.0, and the other two commands report 0.75.
+
+### A QISS benchmark row omits the cost of the split
+
+`_maybe_decompose` in `kb_arena/strategies/quantum/qiss.py` drops the usage of its model call. With
+`KB_ARENA_QISS_DECOMPOSE` on, `kb-arena benchmark` reports a lower cost than the run spent, and its
+cost cap does not count that call. Retriever Lab counts it.

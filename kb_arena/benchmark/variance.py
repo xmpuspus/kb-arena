@@ -430,9 +430,8 @@ def _lab_sample_suffix(run: dict) -> str:
     """
     if run.get("source") != "retriever_lab":
         return ""
-    # The lab stubs the LLM client for the whole run, so a strategy that calls
-    # the model (qiss decomposition, hybrid intent routing) retrieves
-    # differently than it does under `kb-arena benchmark`. The lab also always
+    # The lab scores retrieval traces and writes no answer, so its numbers are not
+    # repeats of `kb-arena benchmark` numbers. The lab also always
     # records `reference_free: True`, which a `--reference-free` benchmark
     # records too, so the manifest core alone cannot tell the two apart. Without
     # this the two averaged, and the gap between them read as noise.

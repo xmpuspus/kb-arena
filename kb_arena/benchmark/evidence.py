@@ -378,6 +378,9 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
         if not path.exists():
             continue
         scored, expected, why = measurement_in(path, corpus)
+        # A question with no ground truth is in the manifest and never in a mean.
+        record = read_result_file(path)
+        unscored = record.unscored_for(corpus) if isinstance(record, LabRun) else 0
         if expected is not None and reviewed is not None and expected != reviewed:
             problems.append(
                 f"{name} names {expected} questions in its manifest, and the review "
@@ -393,7 +396,7 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
             problems.append(f"{name} scored no questions, so it holds no measurement")
         elif expected is None:
             problems.append(f"{name} does not say how many questions it set out to score")
-        elif scored != expected:
+        elif scored + unscored != expected:
             problems.append(
                 f"{name} scored {scored} of the {expected} questions its manifest names, "
                 f"so the review verdict covers questions this run did not measure"
