@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
+import lzma
 import random
 from pathlib import Path
 from statistics import fmean
 
-DATA = Path(__file__).with_name("rankings.json.gz")
+DATA = Path(__file__).with_name("rankings.json.xz")
 SHA256 = "af842b2baf7b83f30d16a27fa93e525f2571d979c2213c11f61950006f44ee29"
 SEED = 20261222
 METHODS = ("bm25", "dense", "hybrid")
@@ -31,8 +31,8 @@ def gap(left, right, draws=10_000):
 
 def load(path=DATA):
     try:
-        raw = gzip.decompress(path.read_bytes())
-    except (gzip.BadGzipFile, EOFError) as exc:
+        raw = lzma.decompress(path.read_bytes())
+    except lzma.LZMAError as exc:
         raise ValueError("The saved rankings differ from the December snapshot.") from exc
     if hashlib.sha256(raw).hexdigest() != SHA256:
         raise ValueError("The saved rankings differ from the December snapshot.")

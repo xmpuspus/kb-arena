@@ -88,7 +88,7 @@ results because the original run did not pin the exact embedding weights.
 
 ## What the snapshot lets you check
 
-[rankings.json.gz](rankings.json.gz) includes document IDs and references for the
+[rankings.json.xz](rankings.json.xz) includes document IDs and references for the
 1,010 questions and both agent lists for the pilot. The question-source
 pilot kept only per-question recall values in query order. Its replay checks
 arithmetic and pairs entries by position. It cannot reconstruct missing rankings.
