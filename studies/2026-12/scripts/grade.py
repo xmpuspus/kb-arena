@@ -1,0 +1,192 @@
+"""Grade every answer against the reference answer. The grader never sees which system wrote it.
+
+    python grade.py wixqa codex       # GPT in Codex grades everything
+    python grade.py wixqa claude      # Claude Sonnet grades a random part, to measure agreement
+
+Answers go to the grader in shuffled batches, so one batch mixes systems and questions.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import sys
+import tempfile
+from pathlib import Path
+
+from common import (
+    AGENT_MODEL,
+    REPEATS,
+    RESULTS,
+    SEED,
+    WRITER_MODEL,
+    StudyInterruptedError,
+    claude,
+    exclusive_run,
+    native,
+    numbered_output,
+    read_rows,
+    study_sample,
+    unique_rows,
+)
+from run_agents import validate_checkpoint
+
+BATCH = 15
+SECOND_GRADER_SHARE = 0.15
+GRADES = ("correct", "partly", "wrong", "no answer")
+RULES = """You grade answers from a customer support assistant. For each item you get a customer
+question, a reference answer that an expert wrote, and one assistant answer. Give one grade:
+
+- correct: a customer who follows it gets the result that the reference gives. Extra correct detail
+  is fine. Different wording is fine.
+- partly: it has a key part of the reference and misses or gets wrong another key part.
+- wrong: it contradicts the reference, or it answers a different question.
+- no answer: it says that it does not know or that the documents do not say.
+
+Judge only against the reference. Do not use outside knowledge and do not open any file.
+Return one grade for every item number.
+"""
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "grades": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "integer"},
+                    "grade": {"type": "string", "enum": list(GRADES)},
+                },
+                "required": ["item", "grade"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["grades"],
+    "additionalProperties": False,
+}
+
+
+def answers(corpus: str) -> list[dict]:
+    rows = []
+    ids = {q["id"] for q in study_sample(corpus)}
+    for arm in ("files", "index", "memory"):
+        run = validate_checkpoint(read_rows(RESULTS / f"agent-{corpus}-{arm}.jsonl"), ids, arm)
+        repeats = (1,) if arm == "memory" else REPEATS
+        if set(run) != {(qid, repeat) for qid in ids for repeat in repeats}:
+            raise ValueError(f"Incomplete answer checkpoint for {corpus} {arm}")
+        for r in run.values():
+            rows.append(
+                {"key": f"{arm}|{r['repeat']}|{r['id']}", "id": r["id"], "text": r["answer"]}
+            )
+    if corpus == "techqa":
+        titles = validate_checkpoint(
+            read_rows(RESULTS / f"agent-{corpus}-files-titles.jsonl"), ids, "files-titles"
+        )
+        if set(titles) != {(qid, 1) for qid in ids}:
+            raise ValueError("Incomplete answer checkpoint for the TechQA title control")
+        for r in titles.values():
+            rows.append({"key": f"files-titles|1|{r['id']}", "id": r["id"], "text": r["answer"]})
+    path = RESULTS / f"one-search-answers-{corpus}.jsonl"
+    one = unique_rows(read_rows(path), "id", "arm")
+    if set(one) != {(qid, arm) for qid in ids for arm in ("bm25", "dense", "hybrid")}:
+        raise ValueError(f"Incomplete one-search answer checkpoint for {corpus}")
+    for r in one.values():
+        if r["model"] != AGENT_MODEL or r["error"] not in (None, "timeout"):
+            raise ValueError(f"Unexpected model or error for {r['id']}")
+        rows.append({"key": f"{r['arm']}|1|{r['id']}", "id": r["id"], "text": r["answer"]})
+    return rows
+
+
+def ask_codex(prompt: str) -> dict:
+    with tempfile.TemporaryDirectory() as folder:
+        schema, out = Path(folder, "schema.json"), Path(folder, "out.json")
+        schema.write_text(json.dumps(SCHEMA))
+        native(
+            "codex",
+            [
+                "exec",
+                "--skip-git-repo-check",
+                "--ephemeral",
+                "-s",
+                "read-only",
+                "-c",
+                "model_reasoning_effort=medium",
+                "--output-schema",
+                str(schema),
+                "-o",
+                str(out),
+                "-",
+            ],
+            input=prompt,
+            cwd=folder,
+            timeout=600,
+        )
+        if not out.is_file():
+            raise StudyInterruptedError("Codex did not save a structured grade")
+        return json.loads(out.read_text())
+
+
+def ask_claude(prompt: str) -> dict:
+    with tempfile.TemporaryDirectory() as folder:
+        args = ("--tools", "", "--json-schema", json.dumps(SCHEMA))
+        run = claude(prompt, *args, cwd=Path(folder), model=WRITER_MODEL, timeout=600)
+    return run["output"]
+
+
+def grade_sample(answers: list[dict], grader: str) -> list[dict]:
+    rows = sorted(answers, key=lambda r: r["key"])
+    rng = random.Random(SEED)
+    rng.shuffle(rows)
+    if grader == "claude":
+        rows = rows[: round(len(rows) * SECOND_GRADER_SHARE)]
+    return rows
+
+
+def main(corpus: str, grader: str) -> None:
+    questions = {q["id"]: q for q in study_sample(corpus)}
+    rows = grade_sample(answers(corpus), grader)
+    out = RESULTS / f"grades-{corpus}-{grader}.jsonl"
+    done = validate_grades(read_rows(out), {r["key"] for r in rows})
+    # An empty answer comes from a failed run. It needs no grader to be a miss.
+    empty = [r for r in rows if not r["text"].strip() and r["key"] not in done]
+    todo = [r for r in rows if r["text"].strip() and r["key"] not in done]
+    batches = [todo[i : i + BATCH] for i in range(0, len(todo), BATCH)]
+
+    def grade(batch: list[dict]) -> list[dict]:
+        items = "\n\n".join(
+            f"<item number={n}>\n<question>\n{questions[r['id']]['question']}\n</question>\n"
+            f"<reference>\n{questions[r['id']]['answer']}\n</reference>\n"
+            f"<assistant_answer>\n{r['text']}\n</assistant_answer>\n</item>"
+            for n, r in enumerate(batch)
+        )
+        reply = (ask_codex if grader == "codex" else ask_claude)(f"{RULES}\n{items}")
+        marks = numbered_output(reply, "grades", "item", len(batch))
+        if any(item.get("grade") not in GRADES for item in marks.values()):
+            raise StudyInterruptedError("Grader returned an unknown grade")
+        return [{"key": r["key"], "grade": marks[n]["grade"]} for n, r in enumerate(batch)]
+
+    with out.open("a", encoding="utf-8") as handle:
+        for r in empty:
+            handle.write(json.dumps({"key": r["key"], "grade": "no answer"}) + "\n")
+        handle.flush()
+        for batch in batches:
+            for row in grade(batch):
+                handle.write(json.dumps(row) + "\n")
+            handle.flush()
+    print(corpus, grader, len(read_rows(out)), "of", len(rows), "graded")
+
+
+def validate_grades(rows: list[dict], expected: set[str]) -> set[str]:
+    by_key = unique_rows(rows, "key")
+    keys = {key[0] for key in by_key}
+    if keys - expected or any(row.get("grade") not in GRADES for row in rows):
+        raise ValueError("Unexpected or invalid grade in the checkpoint")
+    return keys
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[2] not in {"codex", "claude"}:
+        raise SystemExit("Usage: grade.py CORPUS codex|claude")
+    with exclusive_run():
+        main(sys.argv[1], sys.argv[2])
