@@ -225,10 +225,18 @@ def test_index_requires_receipt_from_successful_search(study, tmp_path, monkeypa
     raw.mkdir(parents=True)
     (raw / "one.md").write_text("Title\nText")
     curl = tmp_path / "curl"
-    curl.write_text("#!/bin/sh\nexit ${FAKE_SEARCH_STATUS:-0}\n")
+    curl.write_text(
+        "#!/bin/sh\n"
+        'if [ "$5" = "@-" ]; then cat > "$QUERY_COPY"; fi\n'
+        "exit ${FAKE_SEARCH_STATUS:-0}\n"
+    )
+    query_copy = tmp_path / "recorded-query"
+    monkeypatch.setenv("QUERY_COPY", str(query_copy))
     curl.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     folder, names = runner.exam_folder("wixqa", "index", "test")
+    subprocess.run(["./search", "@support", "billing"], cwd=folder, check=True)
+    assert query_copy.read_text() == "@support billing"
 
     def mock_agent(*_, search_receipt, **kwargs):
         if os.environ.get("FAKE_SEARCH_STATUS") != "skip":

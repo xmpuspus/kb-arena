@@ -109,7 +109,7 @@ def exam_folder(corpus: str, arm: str, identity: str) -> tuple[Path, dict[str, s
             "#!/bin/sh\n"
             "receipt=${KB_STUDY_SEARCH_RECEIPT:-}\n"
             'if [ -n "$receipt" ]; then printf "start\\n" >> "$receipt" || exit 1; fi\n'
-            f'curl -sf -m 60 --data-binary "$*" {url}\n'
+            f'printf "%s" "$*" | curl -sf -m 60 --data-binary @- {url}\n'
             "rc=$?\n"
             'if [ -n "$receipt" ]; then printf "%s\\n" "$rc" >> "$receipt" || exit 1; fi\n'
             'exit "$rc"\n'
