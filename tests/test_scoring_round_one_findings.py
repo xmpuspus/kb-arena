@@ -339,6 +339,32 @@ async def test_lab_row_agrees_with_scoring_for_explicitly_rejected_http_chunk(
     assert row["match_classes"] == {"strict": 1, "parent": 0, "doc": 0, "unmapped": 1}
 
 
+async def test_lab_keeps_separate_matches_for_repeated_chunk_ids(monkeypatch, tmp_path):
+    relevant = _chunk("reused-id", metadata={"source_section_id": "sec"})
+    wrong_section = _chunk("reused-id", metadata={"source_section_id": "other"})
+    question = _three()[0]
+    strategy = SimpleNamespace(
+        name="paid",
+        query=AsyncMock(
+            return_value=AnswerResult(
+                answer="",
+                strategy="paid",
+                retrieval=RetrievalTrace(
+                    query=question.question, retrieved=[relevant, wrong_section]
+                ),
+            )
+        ),
+    )
+
+    code, data = await _lab(monkeypatch, tmp_path, [strategy], [question], cap=0.0)
+
+    assert code == 0
+    row = data["questions"][0]
+    assert row["precision_at_k"] == pytest.approx(0.5)
+    assert [chunk["is_hit"] for chunk in row["retrieved"]] == [True, False]
+    assert row["match_classes"] == {"strict": 1, "parent": 0, "doc": 0, "unmapped": 1}
+
+
 def test_a_stored_label_with_the_qna_prefix_still_matches():
     m = compute_all(retrieved=[QNA], expected_ids={"qna::doc::sec::0"}, k=5)
     assert m.recall_at_k == 1.0
@@ -477,7 +503,13 @@ async def test_an_ollama_call_costs_nothing(monkeypatch):
 
 def _lab_file(unscored: int, scored: int, stopped: bool = False) -> dict:
     rows = [
-        {"corpus": "demo", "strategy": "bm25", "question_id": f"q{i}", "match_level": "section"}
+        {
+            "corpus": "demo",
+            "strategy": "bm25",
+            "question_id": f"q{i}",
+            "match_level": "section",
+            "recall_at_k": 1.0,
+        }
         for i in range(scored)
     ] + [
         {"corpus": "demo", "strategy": "bm25", "question_id": f"u{i}", "match_level": "unscored"}
@@ -604,7 +636,9 @@ def test_the_gate_rejects_a_question_outside_the_baseline(tmp_path):
 def test_the_gate_rejects_a_different_scored_subset(tmp_path):
     data = _lab_file(unscored=1, scored=2)
     data["questions"][0]["match_level"] = "unscored"
+    data["questions"][0]["recall_at_k"] = None
     data["questions"][-1]["match_level"] = "section"
+    data["questions"][-1]["recall_at_k"] = 1.0
     assert "scored question IDs" in _gate(tmp_path, data).stderr
 
 

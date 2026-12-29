@@ -195,7 +195,10 @@ def compare_result_files(path_a: Path, path_b: Path, metric: str = "accuracy") -
 
 def lab_scores(path: Path, strategy: str, metric: str) -> dict[str, float]:
     """Per-question values of one IR metric for one strategy in a retriever-lab file."""
-    data = json.loads(Path(path).read_text())
+    return _lab_scores(json.loads(Path(path).read_text()), path, strategy, metric)
+
+
+def _lab_scores(data: object, path: Path, strategy: str, metric: str) -> dict[str, float]:
     rows = data.get("questions") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ValueError(f"{path} is not a retriever-lab file")
@@ -221,11 +224,17 @@ def lab_scores(path: Path, strategy: str, metric: str) -> dict[str, float]:
 
 def compare_lab(path: Path, a: str, b: str, metric: str = "ndcg_at_k") -> dict:
     """Two strategies inside one retriever-lab run, paired by question id."""
-    scores_a, scores_b = lab_scores(path, a, metric), lab_scores(path, b, metric)
+    data = json.loads(Path(path).read_text())
+    scores_a = _lab_scores(data, path, a, metric)
+    scores_b = _lab_scores(data, path, b, metric)
     if not scores_a or not scores_b:
         raise ValueError(f"no rows for {a!r} and {b!r} with metric {metric!r} in {path}")
     result = paired_compare(scores_a, scores_b, metric=metric, label_a=a, label_b=b)
     reasons: list[str] = []
+    if data.get("stopped_by_cost_cap") is True:
+        reasons.append("the Retriever Lab run stopped at the cost cap")
+    elif data.get("status") in ("incomplete", "failed"):
+        reasons.append("the Retriever Lab run is incomplete")
     if result["unpaired_a"] or result["unpaired_b"]:
         reasons.append(
             f"{result['unpaired_a']} questions only in {a}, {result['unpaired_b']} only in {b}, "

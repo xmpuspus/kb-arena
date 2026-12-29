@@ -135,8 +135,17 @@ def _covers_questions(run: dict, corpus: str, strategy: str, count: int, identit
         if row.get("execution_error") is not None:
             return False
         seen.add(qid)
-        if row.get("match_level") != "unscored":
-            scored.add(qid)
+        level = row.get("match_level")
+        recall = row.get("recall_at_k")
+        if level == "unscored":
+            if recall is not None:
+                return False
+            continue
+        if level not in ("chunk", "section", "document") or (
+            type(recall) not in (int, float) or not 0 <= recall <= 1
+        ):
+            return False
+        scored.add(qid)
     return (
         len(scored) == count
         and len(seen) == identity["question_count"]

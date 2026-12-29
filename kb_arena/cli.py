@@ -1532,6 +1532,7 @@ def compare(
         console.print("[yellow]Not a clean comparison:[/yellow] " + "; ".join(meta["reasons"]))
     low, high = result["delta_ci_95"]
     p_value = result["wilcoxon_p"]
+    effect_size = result["effect_size_d"]
     table = Table(title=f"{result['b']} minus {result['a']} on {result['metric']}")
     for col in (
         "n",
@@ -1551,7 +1552,7 @@ def compare(
         f"{result['mean_delta']:+.4f}",
         f"[{low:+.4f}, {high:+.4f}]",
         "n/a" if p_value is None else f"{p_value:.3f}",
-        f"{result['effect_size_d']:+.2f}",
+        "n/a" if effect_size is None else f"{effect_size:+.2f}",
         f"{result['wins']}/{result['ties']}/{result['losses']}",
     )
     console.print(table)

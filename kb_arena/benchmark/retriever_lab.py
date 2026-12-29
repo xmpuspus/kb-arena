@@ -686,8 +686,8 @@ async def _run_corpora_loop(
             labels = hits_set if metrics.fallback_doc_level else set(q.expected_chunks or [])
             negatives = _negatives_of(q)
 
-            classes = {
-                c.chunk_id: match_class(
+            classes = [
+                match_class(
                     c.chunk_id,
                     labels,
                     doc_level=metrics.fallback_doc_level,
@@ -696,7 +696,7 @@ async def _run_corpora_loop(
                     judged_nonrelevant=negatives,
                 )
                 for c in trace.retrieved
-            }
+            ]
 
             return {
                 "corpus": corp,
@@ -716,7 +716,7 @@ async def _run_corpora_loop(
                 # How each hit matched: a strict id, a parent label, or a
                 # document-level fallback. A recall built on parent and doc
                 # matches is looser than one built on strict ones.
-                "match_classes": count_match_classes(classes.values()),
+                "match_classes": count_match_classes(classes),
                 "retrieved": [
                     {
                         "chunk_id": c.chunk_id,
@@ -724,10 +724,10 @@ async def _run_corpora_loop(
                         "rank": c.rank,
                         "score": c.score,
                         "source_strategy": c.source_strategy,
-                        "is_hit": classes[c.chunk_id] != "unmapped",
-                        "match": classes[c.chunk_id],
+                        "is_hit": classification != "unmapped",
+                        "match": classification,
                     }
-                    for c in trace.retrieved
+                    for c, classification in zip(trace.retrieved, classes, strict=True)
                 ],
             }
 

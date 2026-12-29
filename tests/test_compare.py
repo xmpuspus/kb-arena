@@ -288,6 +288,38 @@ def test_compare_lab_pairs_two_strategies_inside_one_run(tmp_path):
     assert result["meta"]["file"] == "retriever_lab.json"
 
 
+def test_compare_cli_warns_when_both_strategies_scored_the_same_rows_before_cap(tmp_path):
+    from typer.testing import CliRunner
+
+    from kb_arena.cli import app
+
+    path = tmp_path / "retriever_lab.json"
+    path.write_text(
+        json.dumps(
+            {
+                "status": "incomplete",
+                "stopped_by_cost_cap": True,
+                "questions": [
+                    {"strategy": "bm25", "question_id": "q1", "ndcg_at_k": 0.5},
+                    {"strategy": "hyde", "question_id": "q1", "ndcg_at_k": 0.8},
+                    {"strategy": "bm25", "question_id": "q2", "match_level": "unscored"},
+                ],
+            }
+        )
+    )
+
+    result = CliRunner().invoke(
+        app, ["compare", "--lab", str(path), "--a", "bm25", "--b", "hyde", "--metric", "ndcg_at_k"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Not a clean comparison" in result.output
+    assert "cost cap" in result.output
+    artifact = json.loads((tmp_path / "compare_lab_bm25_vs_hyde_ndcg_at_k.json").read_text())
+    assert artifact["meta"]["comparable"] is False
+    assert artifact["effect_size_d"] is None
+
+
 def test_the_api_route_validates_ids_and_finds_files(tmp_path, monkeypatch):
     from fastapi import HTTPException
 
