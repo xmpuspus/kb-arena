@@ -129,7 +129,7 @@ def _labelled_id(chunk_id: str, doc_id: str, metadata: dict, labels: set[str]) -
 
 def question_match_level(question: Question) -> str:
     """The ground-truth granularity used to score this question."""
-    if question.expected_chunks or question.judged_negatives:
+    if question.expected_chunks or getattr(question, "judged_negatives", None):
         return "chunk"
     refs = source_ref_targets(question.ground_truth.source_refs)
     if not refs:
