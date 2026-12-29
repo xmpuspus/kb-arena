@@ -34,7 +34,7 @@ from kb_arena.benchmark.ir_metrics import (  # noqa: E402  # noqa: E402
     MATCH_CLASSES,
     compute_all,
     match_class,
-    source_ref_targets,
+    question_match_level,
 )
 from kb_arena.benchmark.manifest import (  # noqa: E402
     build_manifest,
@@ -255,13 +255,7 @@ def _grades_of(question) -> dict[str, float] | None:
 
 
 def _match_level(question) -> str:
-    """The ground-truth granularity used to score this question."""
-    if question.expected_chunks or _negatives_of(question):
-        return "chunk"
-    refs = source_ref_targets(question.ground_truth.source_refs)
-    if not refs:
-        return "unscored"
-    return "section" if all("::" in ref for ref in refs) else "document"
+    return question_match_level(question)
 
 
 def count_match_classes(classes) -> dict[str, int]:
@@ -689,14 +683,17 @@ async def _run_corpora_loop(
         def _row(q, trace, metrics) -> dict:
             hits_set = set(metrics.hits)
             level = _match_level(q)
+            labels = hits_set if metrics.fallback_doc_level else set(q.expected_chunks or [])
+            negatives = _negatives_of(q)
 
             classes = {
                 c.chunk_id: match_class(
                     c.chunk_id,
-                    hits_set,
+                    labels,
                     doc_level=metrics.fallback_doc_level,
                     doc_id=c.doc_id,
                     metadata=c.metadata,
+                    judged_nonrelevant=negatives,
                 )
                 for c in trace.retrieved
             }

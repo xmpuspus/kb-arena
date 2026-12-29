@@ -298,6 +298,47 @@ def test_a_judged_negative_counts_against_the_section_a_chunk_came_from():
     assert m.bpref == 0.0
 
 
+def test_http_chunk_keeps_ancestors_within_its_reported_section():
+    labels = {"doc::sec::passage"}
+    metadata = {"source_doc_id": "doc", "source_section_id": "sec"}
+    chunk = _chunk("doc::sec::passage::7", metadata=metadata)
+    assert compute_all([chunk], labels, k=1).hits == ["doc::sec::passage"]
+    assert match_class(chunk.chunk_id, labels, doc_id="doc", metadata=metadata) == "parent"
+
+    conflicting = {**metadata, "source_section_id": "other"}
+    chunk = _chunk("doc::sec::passage::7", metadata=conflicting)
+    assert compute_all([chunk], labels, k=1).hits == []
+
+
+@pytest.mark.parametrize("rejected_id", ["vendor-rejected", "doc::sec::rejected"])
+async def test_lab_row_agrees_with_scoring_for_explicitly_rejected_http_chunk(
+    monkeypatch, tmp_path, rejected_id
+):
+    negative = _chunk(rejected_id, metadata={"source_section_id": "sec"})
+    relevant = OPAQUE.model_copy(update={"rank": 2})
+    question = _three()[0]
+    question.expected_chunks = ["doc::sec"]
+    question.judged_negatives = [negative.chunk_id]
+    strategy = SimpleNamespace(
+        name="paid",
+        query=AsyncMock(
+            return_value=AnswerResult(
+                answer="",
+                strategy="paid",
+                retrieval=RetrievalTrace(query=question.question, retrieved=[negative, relevant]),
+            )
+        ),
+    )
+
+    code, data = await _lab(monkeypatch, tmp_path, [strategy], [question], cap=0.0)
+
+    assert code == 0
+    row = data["questions"][0]
+    assert row["precision_at_k"] == pytest.approx(0.5)
+    assert [chunk["is_hit"] for chunk in row["retrieved"]] == [False, True]
+    assert row["match_classes"] == {"strict": 1, "parent": 0, "doc": 0, "unmapped": 1}
+
+
 def test_a_stored_label_with_the_qna_prefix_still_matches():
     m = compute_all(retrieved=[QNA], expected_ids={"qna::doc::sec::0"}, k=5)
     assert m.recall_at_k == 1.0
@@ -460,15 +501,26 @@ def _lab_file(unscored: int, scored: int, stopped: bool = False) -> dict:
     }
 
 
-def _problems(tmp_path, data):
+def _problems(tmp_path, data, live=None):
     (tmp_path / "retriever_lab.json").write_text(json.dumps(data))
     bundle = {"corpus": "demo", "results": ["retriever_lab.json"]}
-    return _measurement_problems(bundle, tmp_path, None)
+    return _measurement_problems(bundle, tmp_path, live)
 
 
 def test_the_evidence_bundle_accepts_a_whole_run_with_an_unscored_question(tmp_path):
     assert _problems(tmp_path, _lab_file(unscored=1, scored=2)) == []
     assert "scored 2 of the 3" in _problems(tmp_path, _lab_file(unscored=0, scored=2))[0]
+
+
+def test_the_evidence_bundle_rejects_omitting_a_labeled_question_from_scores(tmp_path):
+    data = _lab_file(unscored=1, scored=2)
+    questions = [_question("q0", ["doc::sec"]), _question("q1", ["doc::sec"]), _question("u0", [])]
+    live = ("a" * 12, {}, questions)
+    assert _problems(tmp_path, data, live) == []
+    questions[2].judged_negatives = ["doc::sec"]
+    assert (
+        "different set of questions than the reviewed labels" in _problems(tmp_path, data, live)[0]
+    )
 
 
 def test_the_evidence_bundle_refuses_strategies_scoring_different_question_ids(tmp_path):

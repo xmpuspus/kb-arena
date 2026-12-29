@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 
-from kb_arena.models.benchmark import RetrievalMetrics
+from kb_arena.models.benchmark import Question, RetrievalMetrics
 from kb_arena.models.retrieval import RetrievedChunk
 
 _STRATEGY_NAMESPACE_PREFIXES = ("L0:", "L1:", "L2:", "qna:", "graph:", "pageindex:")
@@ -118,9 +118,23 @@ def _match_source_ref(
 
 def _labelled_id(chunk_id: str, doc_id: str, metadata: dict, labels: set[str]) -> str:
     """Use the vendor's id for a chunk judgment and its provenance for ancestry."""
-    if any(candidate in labels for candidate in (chunk_id, canonical_chunk_id(chunk_id))):
+    canonical = canonical_chunk_id(chunk_id)
+    if chunk_id in labels or canonical in labels:
         return chunk_id
-    return _source_section(doc_id, metadata) or chunk_id
+    section = _source_section(doc_id, metadata)
+    if section is not None and not canonical.startswith(section + "::"):
+        return section
+    return chunk_id
+
+
+def question_match_level(question: Question) -> str:
+    """The ground-truth granularity used to score this question."""
+    if question.expected_chunks or question.judged_negatives:
+        return "chunk"
+    refs = source_ref_targets(question.ground_truth.source_refs)
+    if not refs:
+        return "unscored"
+    return "section" if all("::" in ref for ref in refs) else "document"
 
 
 MATCH_CLASSES = ("strict", "parent", "doc", "unmapped")
@@ -133,6 +147,7 @@ def match_class(
     doc_level: bool = False,
     doc_id: str = "",
     metadata: dict | None = None,
+    judged_nonrelevant: set[str] | None = None,
 ) -> str:
     """How a retrieved chunk matched the ground truth, if it did.
 
@@ -153,7 +168,11 @@ def match_class(
             return "doc"
         source_id = _source_id(chunk_id, doc_id, metadata)
         return "strict" if matched in _candidate_ids(source_id) else "parent"
-    label_id = _labelled_id(chunk_id, doc_id, metadata, expected)
+    negatives = judged_nonrelevant or set()
+    labels = expected | negatives
+    label_id = _labelled_id(chunk_id, doc_id, metadata, labels)
+    if _match_expected(label_id, labels) in negatives - expected:
+        return "unmapped"
     if any(cand and cand in expected for cand in _candidate_ids(label_id)):
         return "strict"
     if _match_expected(label_id, expected) is not None:
@@ -338,13 +357,14 @@ def compute_all(
 
     If `expected_ids` is empty and `expected_doc_ids` is provided, falls back
     to matching those references, each a section or a whole document.
-    `judged_nonrelevant` is the set of chunks the
-    labeler explicitly judged not relevant (bpref input); when omitted, a
-    TREC-bpref-10-style proxy is used (retrieved-but-unjudged items).
+    Explicit negative labels deny credit for the matched chunk and count in
+    bpref. When the caller omits them, bpref treats retrieved chunks without
+    a positive match as nonrelevant.
     `expected_relevance` lifts NDCG to graded relevance when provided;
     `exponential_gain` selects the 2^rel - 1 gain function.
     """
     fallback = False
+    nonrel = judged_nonrelevant
     # A question whose every chunk got grade 0 has ground truth: the judge
     # read the chunks and rejected them. Falling back to the document then
     # awards relevance the judgments contradict.
@@ -365,6 +385,22 @@ def compute_all(
         target = expected_ids
         labels = target | (judged_nonrelevant or set())
         ids_in_top_k = [_labelled_id(c.chunk_id, c.doc_id, c.metadata, labels) for c in retrieved]
+        if judged_nonrelevant:
+            # Give negatives IDs with no relevant ancestor. Preserve their count for bpref.
+            prefix = "_"
+            used = (
+                labels
+                | set(expected_relevance or {})
+                | {candidate for chunk_id in ids_in_top_k for candidate in _candidate_ids(chunk_id)}
+            )
+            while any(ref.startswith(prefix) for ref in used):
+                prefix += "_"
+            aliases = {ref: f"{prefix}{i}" for i, ref in enumerate(sorted(judged_nonrelevant))}
+            for i, chunk_id in enumerate(ids_in_top_k):
+                matched = _match_expected(chunk_id, labels)
+                if matched in aliases and matched not in target:
+                    ids_in_top_k[i] = aliases[matched]
+            nonrel = set(aliases.values())
 
     relevance = expected_relevance if expected_relevance else {rid: 1.0 for rid in target}
     hits_set = sorted(
@@ -373,10 +409,8 @@ def compute_all(
 
     # bpref non-relevant proxy when caller did not supply explicit judgments:
     # treat retrieved-but-not-matched as judged non-relevant (TREC bpref-10).
-    if judged_nonrelevant is None:
+    if nonrel is None:
         nonrel = {rid for rid in ids_in_top_k if _match_expected(rid, target) is None}
-    else:
-        nonrel = judged_nonrelevant
 
     return RetrievalMetrics(
         k=k,

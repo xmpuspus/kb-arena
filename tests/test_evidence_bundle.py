@@ -262,7 +262,7 @@ def _reviewed_corpus(tmp_path, monkeypatch, name="split-demo"):
                 "review_status": "human-reviewed",
                 "reviewed_by": "Xavier Puspus",
                 "question": f"Question {i}?",
-                "ground_truth": {"answer": f"Answer {i}."},
+                "ground_truth": {"answer": f"Answer {i}.", "source_refs": ["doc::sec"]},
             }
         )
     questions = tmp_path / "datasets" / name / "questions"

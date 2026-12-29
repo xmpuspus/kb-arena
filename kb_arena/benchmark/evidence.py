@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from kb_arena.benchmark.atomic import atomic_write_text
+from kb_arena.benchmark.ir_metrics import question_match_level
 from kb_arena.benchmark.result_schema import (
     UNREADABLE_QUESTION_SET,
     BenchmarkRun,
@@ -374,6 +375,9 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
     # bundle still carried the fingerprint of all 75 reviewed ones.
     reviewed = len(live[2]) if live else None
     reviewed_ids = {q.id for q in live[2]} if live else None
+    reviewed_scored = (
+        {q.id for q in live[2] if question_match_level(q) != "unscored"} if live else None
+    )
     scored_sample = None
     problems = []
     for name in bundle.get("results") or []:
@@ -423,6 +427,14 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
                 )
             if not matches_review:
                 problems.append(f"{name} carries question rows outside the reviewed sample")
+            elif (
+                isinstance(record, LabRun)
+                and reviewed_scored is not None
+                and sample != reviewed_scored
+            ):
+                problems.append(
+                    f"{name} scored a different set of questions than the reviewed labels support"
+                )
             elif scored_sample is not None and sample != scored_sample:
                 problems.append(f"{name} scored different question IDs from another result")
             else:
