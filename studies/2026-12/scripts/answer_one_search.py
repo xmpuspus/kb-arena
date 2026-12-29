@@ -27,6 +27,7 @@ from common import (
     study_id,
     study_sample,
     unique_rows,
+    verify_started_timeout,
 )
 
 ARMS = ("bm25", "dense", "hybrid")
@@ -72,7 +73,8 @@ def main(corpus: str) -> None:
             run = claude(
                 prompt, "--tools", "", "--json-schema", SCHEMA, cwd=folder, model=AGENT_MODEL
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            verify_started_timeout(exc, AGENT_MODEL)
             return {**row, "error": "timeout"}
         text = run["output"].get("answer")
         if not isinstance(text, str):

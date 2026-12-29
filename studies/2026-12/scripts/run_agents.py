@@ -35,6 +35,7 @@ from common import (
     study_id,
     study_sample,
     unique_rows,
+    verify_started_timeout,
 )
 
 from kb_arena.settings import settings
@@ -146,7 +147,8 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
                 model=model,
                 search_receipt=receipt if arm == "index" else None,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            verify_started_timeout(exc, model)
             run = {"output": None, "ended": "timeout", "calls": []}
         searches = 0
         if arm == "index":

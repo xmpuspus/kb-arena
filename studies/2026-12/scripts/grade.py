@@ -112,6 +112,9 @@ def ask_codex(prompt: str) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         schema, out = Path(folder, "schema.json"), Path(folder, "out.json")
         schema.write_text(json.dumps(SCHEMA))
+        version = native("codex", ["--version"], cwd=folder, timeout=30).stdout.strip()
+        if not version:
+            raise StudyInterruptedError("Codex did not report its CLI version")
         native(
             "codex",
             [
@@ -136,7 +139,11 @@ def ask_codex(prompt: str) -> dict:
         )
         if not out.is_file():
             raise StudyInterruptedError("Codex did not save a structured grade")
-        return json.loads(out.read_text())
+        return {
+            "output": json.loads(out.read_text()),
+            "resolved_model": CODEX_MODEL,
+            "cli_version": version,
+        }
 
 
 def ask_claude(prompt: str) -> dict:
@@ -166,7 +173,7 @@ def main(corpus: str, grader: str) -> None:
     saved = read_rows(out)
     identity = grading_id(questions, rows, grader)
     expected = {r["key"] for r in rows}
-    judged_keys = {r["key"] for r in rows if r["text"].strip()} if grader == "claude" else set()
+    judged_keys = {r["key"] for r in rows if r["text"].strip()}
     done = validate_grades(saved, expected, identity, judged_keys=judged_keys)
     # An empty answer comes from a failed run. It needs no grader to be a miss.
     empty = [r for r in rows if not r["text"].strip() and r["key"] not in done]
@@ -186,14 +193,9 @@ def main(corpus: str, grader: str) -> None:
             ]
         )
         prompt = f"{RULES}\n{items}"
-        runtime = {}
-        if grader == "codex":
-            reply = ask_codex(prompt)
-        else:
-            result = ask_claude(prompt)
-            reply = result["output"]
-            runtime = {k: result.get(k) for k in ("resolved_model", "cli_version")}
-        marks = numbered_output(reply, "grades", "item", len(batch))
+        result = (ask_codex if grader == "codex" else ask_claude)(prompt)
+        runtime = {k: result.get(k) for k in ("resolved_model", "cli_version")}
+        marks = numbered_output(result["output"], "grades", "item", len(batch))
         if any(item.get("grade") not in GRADES for item in marks.values()):
             raise StudyInterruptedError("Grader returned an unknown grade")
         return [
@@ -201,7 +203,10 @@ def main(corpus: str, grader: str) -> None:
         ]
 
     if empty:
-        saved.extend({"key": r["key"], "grade": "no answer", "grading_id": identity} for r in empty)
+        saved.extend(
+            {"key": r["key"], "grade": "no answer", "grading_id": identity, "automatic": True}
+            for r in empty
+        )
         save_rows(out, saved)
     for batch in batches:
         saved.extend({**row, "grading_id": identity} for row in grade(batch))
@@ -219,7 +224,9 @@ def validate_grades(
     keys = {key[0] for key in by_key}
     if keys - expected or any(row.get("grade") not in GRADES for row in rows):
         raise ValueError("Unexpected or invalid grade in the checkpoint")
-    if judged_keys:
+    if judged_keys is not None:
+        if any((row.get("automatic") is True) != (row["key"] not in judged_keys) for row in rows):
+            raise ValueError("Recorded grades do not match the empty answer records")
         judged = [{**row, "study_id": identity} for row in rows if row["key"] in judged_keys]
         check_run(judged, identity)
     return keys

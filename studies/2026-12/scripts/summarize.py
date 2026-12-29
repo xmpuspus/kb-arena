@@ -82,9 +82,7 @@ def summarize(corpus: str) -> dict:
         for grader, rows in (("codex", first_rows), ("claude", second_rows)):
             selected = grade_sample(answer_rows, grader)
             expected = {r["key"] for r in selected}
-            judged = (
-                {r["key"] for r in selected if r["text"].strip()} if grader == "claude" else set()
-            )
+            judged = {r["key"] for r in selected if r["text"].strip()}
             grading = grading_id(sample, selected, grader)
             if validate_grades(rows, expected, grading, judged_keys=judged) != expected:
                 raise ValueError(f"Incomplete grades for {corpus} {grader}")
@@ -132,7 +130,8 @@ def summarize_scores(ids, found, agents, first_rows, second_rows) -> dict:
             if other != base
         }
 
-    both = [k for k in second if k in first]
+    automatic = {r["key"] for r in [*first_rows, *second_rows] if r.get("automatic")}
+    both = [k for k in second if k in first and k not in automatic]
 
     return {
         "questions": len(ids),

@@ -77,13 +77,23 @@ def test_agent_resume_keeps_first_row_and_retries_interruption(study, tmp_path, 
 
 def test_agent_deadline_counts_as_a_miss(study, tmp_path, monkeypatch):
     def timed_out(*args, **kwargs):
-        raise subprocess.TimeoutExpired("claude", 900)
+        init = {"type": "system", "subtype": "init", "model": kwargs["model"]}
+        raise subprocess.TimeoutExpired("claude", 900, output=json.dumps(init).encode())
 
     monkeypatch.setattr(study.run_agents, "claude", timed_out)
     row = study.run_agents.ask(_question("q"), "wixqa", "files", 1, tmp_path, {"one": "one"})
     assert row["error"] == "timeout"
     assert not row["found"]
     assert not row["recall5"]
+
+
+def test_agent_deadline_before_start_keeps_the_question_pending(study, tmp_path, monkeypatch):
+    def timed_out(*args, **kwargs):
+        raise subprocess.TimeoutExpired("claude", 900, output=b'{"type":"system"')
+
+    monkeypatch.setattr(study.run_agents, "claude", timed_out)
+    with pytest.raises(study.common.StudyInterruptedError, match="model startup"):
+        study.run_agents.ask(_question("q"), "wixqa", "files", 1, tmp_path, {"one": "one"})
 
 
 def test_exam_read_accepts_absolute_source_path_and_structured_output(study, tmp_path):
@@ -208,10 +218,16 @@ def test_grading_quotes_answers_and_rejects_reuse_after_answer_change(study, tmp
     def judge(prompt):
         [item] = json.loads(prompt.removeprefix(grader.RULES))
         assert item["assistant_answer"] == row["text"]
-        return {"grades": [{"item": 0, "grade": "wrong"}]}
+        return {
+            "output": {"grades": [{"item": 0, "grade": "wrong"}]},
+            "resolved_model": grader.CODEX_MODEL,
+            "cli_version": "codex-cli 1",
+        }
 
     monkeypatch.setattr(grader, "ask_codex", judge)
     grader.main("wixqa", "codex")
+    [grade] = study.common.read_rows(tmp_path / "grades-wixqa-codex.jsonl")
+    assert grade["cli_version"] == "codex-cli 1"
     row["text"] = "gold"
     with pytest.raises(ValueError, match="changed"):
         grader.main("wixqa", "codex")
@@ -363,3 +379,35 @@ def test_second_grader_keeps_its_runtime_and_rejects_mixed_batches(study, tmp_pa
     assert (first["resolved_model"], first["cli_version"]) == (grader.WRITER_MODEL, "1")
     grader.main("wixqa", "claude")
     assert len(study.common.read_rows(path)) == 2
+
+
+def test_agreement_excludes_automatically_graded_blank_answers(study):
+    empty = {"key": "files|1|q1", "grade": "no answer", "automatic": True}
+    positive = {"key": "files|1|q2", "grade": "correct"}
+    negative = {**positive, "grade": "no answer"}
+    scores = study.summarize.summarize_scores(
+        ["q1", "q2"], {"files": {"q1": 0, "q2": 1}}, {}, [empty, positive], [empty, negative]
+    )
+    assert scores["correct"]["files"] == pytest.approx(0.5)
+    assert scores["graders_agree_on_correct"] == {"answers": 1, "share": 0.0}
+
+
+def test_codex_grader_gets_version_through_subscription_launcher(study, monkeypatch):
+    grader = study.grade
+    calls = []
+
+    def native(runtime, args, **_):
+        assert runtime == "codex"
+        calls.append(args[0])
+        if args == ["--version"]:
+            return SimpleNamespace(stdout="codex-cli 1\n")
+        assert args[:3] == ["exec", "--model", grader.CODEX_MODEL]
+        Path(args[args.index("-o") + 1]).write_text('{"grades":[]}')
+
+    monkeypatch.setattr(grader, "native", native)
+    assert grader.ask_codex("question") == {
+        "output": {"grades": []},
+        "resolved_model": grader.CODEX_MODEL,
+        "cli_version": "codex-cli 1",
+    }
+    assert calls == ["--version", "exec"]

@@ -195,6 +195,29 @@ def native(runtime: str, args: list[str], **kwargs) -> subprocess.CompletedProce
     return result
 
 
+def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> None:
+    """A launcher deadline without a model init leaves the item pending."""
+    output = exc.stdout or b""
+    if isinstance(output, bytes):
+        output = output.decode(errors="replace")
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        resolved = event.get("model")
+        if (
+            event.get("type") == "system"
+            and event.get("subtype") == "init"
+            and isinstance(resolved, str)
+            and (resolved == model or resolved.startswith(model + "-"))
+        ):
+            return
+    raise StudyInterruptedError("Claude Code timed out before reporting model startup") from exc
+
+
 def claude(
     prompt: str,
     *args: str,
