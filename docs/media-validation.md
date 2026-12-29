@@ -1,7 +1,7 @@
 # Canonical media validation
 
-The README references only the three assets below. A reviewer validated the own-documents recording
-and the benchmark visual on 2026-08-05, and the hero recording on 2026-09-06.
+The December 29 recording shows the offline study replay. The historical
+records below list the inputs for the other examples.
 
 ## The 2026-08-05 captures used the 0.10.0 release candidate
 
@@ -14,36 +14,18 @@ its own capture environment below.
 - Node.js 25.2.1
 - Google Chrome 150.0.7871.189
 
-## The hero recording runs the published 0.11.0 wheel with no API key
+## The December replay shows two pilots and one missed article
 
-- Asset: `docs/demo.gif`
-- Source: `docs/tapes/hero-demo.tape`
-- Duration: 44.16 seconds, 1104 frames
-- Size: 479216 bytes
-- SHA-256: `eab7447801b6b67839ab002f3690980aad876a9f999090e8455231f5c98da229`
-- Command: `vhs docs/tapes/hero-demo.tape`
-- Capture environment: the published `kb-arena==0.11.0` wheel in a clean virtualenv at
-  `/tmp/release-verify`, vhs 0.11.0, FFmpeg 9.0.1, Python 3.12.4, macOS 26.5
-- Numerical source: `results/run_9429b154`, the run the recording itself produced
-- Reviewed frames: 001, 004, 010, 018, 024, 030, 036, and 043, extracted with
-  `ffmpeg -i docs/demo.gif -vf fps=1 /tmp/hero-frame-%03d.png`
+Run `vhs docs/tapes/hero-demo.tape` from the project root. The recording uses
+Python 3.12 and the saved rankings in `studies/2026-12/rankings.json`.
 
-Each reviewed frame shows this:
+- `docs/demo.gif` has 391 frames at 1280 by 720 pixels and runs for 15.64 seconds.
+- SHA-256 is `86aebc43b261cabd8e5bf6763bdeb434120d299980e4500bc108c4462203e5e3`.
+- At 4.5 seconds the screen shows both analyses of the pilot timeout.
+- At 10.5 and 13.5 seconds the lists show the reference document for `wixqa-expert-036`.
 
-- 001: the typed `kb-arena --version` command, above an empty prompt
-- 004: the reply `kb-arena 0.11.0`, and the next comment line starting clean
-- 010: the dataset adapter table, 8 rows, each with a licence and a pinned revision, no scroll
-- 018: the typed `kb-arena ingest datasets/aws-compute/raw --corpus aws-compute` command
-- 024: ingest at 3 of 3 files, then `Done. Built 1 vector index(es) from 3 documents`
-- 030: the Retriever Lab table for run `9429b154`, Recall@5 0.275, P@5 0.171, Hit@5 0.440
-- 036: the retrieval-ceiling note, then `Run 9429b154 written to results/run_9429b154/`
-- 043: `results/run_422209dd/evidence.json: complete`, and the closing comment line
-
-No frame shows an error, a truncated line, or a stale strategy count. The run directory
-`results/run_9429b154/` stays out of the repository, because `.gitignore` excludes `results/run_*/`.
-The tracked run `results/run_422209dd/retriever_lab.md` scored the same command and reports the
-same numbers: Recall@5 0.275, P@5 0.171, Hit@5 0.440, MRR 0.352, NDCG@5 0.278, n 75. A reader can
-check the numbers in the recording against that tracked report.
+The results come from the checkout. The tape runs both commands in the
+[study guide](../studies/2026-12/README.md) without a network connection.
 
 ## Own-documents recording
 
@@ -72,9 +54,8 @@ visible at README size.
 
 ## The social preview is one frame of the hero recording
 
-`docs/social-preview.png` is 1280x640, the size GitHub asks for. It is frame 36
-of `docs/demo.gif`, cropped and scaled, so it shows the same real keyless run
-and invents nothing.
+`docs/social-preview.png` shows the first comparison at 4.5 seconds.
+The crop keeps the results and the warning about answer quality.
 
 GitHub has no REST endpoint for the social preview. Upload it by hand:
 Settings, then General, then Social preview, then Edit, then Upload an image.
@@ -84,8 +65,7 @@ in a browser. GitHub caches that image, so the new one does not appear at once.
 Rebuild the file after a new hero recording:
 
 ```
-ffmpeg -i docs/demo.gif -vf fps=1/6 /tmp/hero-%02d.png
-ffmpeg -y -i /tmp/hero-06.png -vf "crop=1200:600:0:0,scale=1280:640:flags=lanczos" docs/social-preview.png
+ffmpeg -ss 4.5 -i docs/demo.gif -vf "crop=1280:640:0:0" -frames:v 1 -y docs/social-preview.png
 ```
 
 ## The MCP recording shows a live server, not a printed transcript

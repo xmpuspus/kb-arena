@@ -60,7 +60,11 @@ A run that fails, or takes longer than 420 seconds, counts as a miss. The report
 - The search limit is now 120 seconds, and the session limit is 900 seconds.
 - At most two IBM sessions run at a time. Each row counts the searches that still timed out.
 - We run the first Wix repeat again, because its rows did not count timeouts.
-- The IBM set gets one repeat per system. One pass takes hours on this machine. Wix keeps three.
+- Both sets keep three repeats per system.
+- We added a control. Wix file names say what the article covers, and IBM file names are codes.
+- So a lower IBM score could come from the names or from the size of the set.
+- In the control, the IBM files carry their titles as names. Files only runs once on it.
+- We added this after six valid IBM file-search rows, and before we compared any IBM scores.
 - The report does not compare time between systems, because the load on the machine changed.
 
 ## Study 2: do questions that an AI writes pick the same winner as real questions?
@@ -81,3 +85,17 @@ A run that fails, or takes longer than 420 seconds, counts as a miss. The report
 - The marks show the documents that an expert or a forum answer used.
 - Another document can also hold the answer. It counts as a miss.
 - One vendor's agent runs in Study 1. Other agents can differ.
+
+## December 29 audit of the interrupted run
+
+The earlier change log recorded 28 IBM questions when the stop began. The
+invalid archive has 52 IBM file sessions. We excluded all 52 sessions
+and the original Wix file run of 200 questions. The 251 sessions in the
+checkpoint come from the restarted runs. Keep the earlier pilots separate.
+
+The Wix team used a model to distill the chat questions and experts to check
+them. Report ExpertWritten and Simulated separately. A subscription
+limit, failed launch or interrupted process leaves an item pending. A
+session that reaches its protocol timeout counts as a miss. The 900-second
+limit replaces the first 420 seconds for the repeated comparison.
+Run one session at a time and omit comparisons of elapsed time.

@@ -10,9 +10,10 @@ Compare retrieval methods on public support questions and your own documents.
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![DOI](https://zenodo.org/badge/1182030516.svg)](https://zenodo.org/badge/latestdoi/1182030516)
 
-Start with public support questions. Replay the saved rankings to see how often each method
-found the documents listed in the answer key. Use the same question set when you compare
-retrieval methods on your own documentation.
+Does a support agent need an index? On 100 Wix tickets, Claude Code found 81.8% of the
+reference articles with file search and 82.2% with an index. The pilot could not separate
+the two methods. [Inspect the results and limits](https://github.com/xmpuspus/kb-arena/blob/main/studies/2026-12/README.md)
+before deciding what to test on your own documents.
 
 KB Arena offers 19 built-in strategies and records retrieval quality, answer quality, latency,
 and cost. Use it to choose an architecture or check for regressions after a change to your
@@ -22,11 +23,12 @@ corpus, model, or index.
 
 ## Replay the public support study
 
-From a source checkout, Python 3 can rescore the saved rankings without downloading a dataset or
+From a source checkout, Python 3.11 or later can rescore the saved rankings without downloading a dataset or
 calling a model.
 
 ```bash
 python3 studies/2026-12/replay.py
+python3 studies/2026-12/replay.py --question wixqa-expert-036
 ```
 
 The replay scores saved single-search rankings for WixQA and TechQA. The original agent run

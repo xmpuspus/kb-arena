@@ -11,3 +11,9 @@ web/.next
 *.egg-info
 chroma_data
 results
+tmp
+.venv
+studies/*/results
+studies/*/work
+datasets/wixqa
+datasets/techqa
