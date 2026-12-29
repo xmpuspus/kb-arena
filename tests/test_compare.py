@@ -288,6 +288,33 @@ def test_compare_lab_pairs_two_strategies_inside_one_run(tmp_path):
     assert result["meta"]["file"] == "retriever_lab.json"
 
 
+def test_lab_pairs_within_corpus_and_flags_shared_execution_errors(tmp_path):
+    path = tmp_path / "retriever_lab.json"
+    rows = [
+        {"corpus": corpus, "strategy": s, "question_id": "q", "ndcg_at_k": score}
+        for s in ("a", "b")
+        for corpus, score in (("wix", 0.8), ("ibm", 0.4))
+    ]
+    path.write_text(json.dumps({"questions": rows}))
+    result = cmp.compare_lab(path, "a", "b")
+    assert result["n_paired"] == 2
+    assert result["mean_a"] == pytest.approx(0.6)
+    assert result["meta"]["comparable"]
+    for s in ("a", "b"):
+        rows.append(
+            {
+                "corpus": "ibm",
+                "strategy": s,
+                "question_id": "q2",
+                "execution_error": {"type": "ValueError"},
+            }
+        )
+    path.write_text(json.dumps({"status": "complete", "questions": rows}))
+    result = cmp.compare_lab(path, "a", "b")
+    assert result["n_paired"] == 2
+    assert not result["meta"]["comparable"]
+
+
 def test_compare_cli_warns_when_both_strategies_scored_the_same_rows_before_cap(tmp_path):
     from typer.testing import CliRunner
 

@@ -78,11 +78,14 @@ def test_agent_resume_keeps_first_row_and_retries_interruption(study, tmp_path, 
 def test_agent_deadline_counts_as_a_miss(study, tmp_path, monkeypatch):
     def timed_out(*args, **kwargs):
         init = {"type": "system", "subtype": "init", "model": kwargs["model"]}
+        init["claude_code_version"] = "test-version"
         raise subprocess.TimeoutExpired("claude", 900, output=json.dumps(init).encode())
 
     monkeypatch.setattr(study.run_agents, "claude", timed_out)
     row = study.run_agents.ask(_question("q"), "wixqa", "files", 1, tmp_path, {"one": "one"})
     assert row["error"] == "timeout"
+    assert row["cli_version"] == "test-version"
+    assert row["resolved_model"] == row["model"]
     assert not row["found"]
     assert not row["recall5"]
 
@@ -197,8 +200,10 @@ def test_exam_copy_retries_cleanly_and_rejects_stale_text(study, tmp_path, monke
 def test_prevent_mixing_legacy_rows_and_different_runtime_versions(study):
     check = study.common.check_run
     row = {"resolved_model": "test-model", "cli_version": "1", "study_id": "a"}
-    check([row, {"error": "timeout", "study_id": "a"}], "a")
+    check([row, {**row, "error": "timeout"}], "a")
     for changed in (
+        {"error": "timeout", "study_id": "a"},
+        {**row, "error": "timeout", "cli_version": "2"},
         {},
         {"study_id": "b"},
         {**row, "cli_version": "2"},

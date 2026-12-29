@@ -204,9 +204,14 @@ def _lab_scores(data: object, path: Path, strategy: str, metric: str) -> dict[st
         raise ValueError(f"{path} is not a retriever-lab file")
     if not METRIC_NAME.fullmatch(metric):
         raise ValueError(f"invalid metric name {metric!r}")
+    multiple = len({r.get("corpus") for r in rows if isinstance(r, dict)}) > 1
     scores: dict[str, float] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("strategy") != strategy:
+        if (
+            not isinstance(row, dict)
+            or row.get("strategy") != strategy
+            or row.get("execution_error")
+        ):
             continue
         question_id = row.get("question_id")
         if not isinstance(question_id, str) or not question_id:
@@ -218,7 +223,10 @@ def _lab_scores(data: object, path: Path, strategy: str, metric: str) -> dict[st
             or not math.isfinite(value)
         ):
             continue
-        scores[question_id] = float(value)
+        key = json.dumps([row.get("corpus"), question_id]) if multiple else question_id
+        if key in scores:
+            raise ValueError(f"Duplicate score for {strategy!r}, question {key!r}")
+        scores[key] = float(value)
     return scores
 
 
@@ -235,6 +243,11 @@ def compare_lab(path: Path, a: str, b: str, metric: str = "ndcg_at_k") -> dict:
         reasons.append("the Retriever Lab run stopped at the cost cap")
     elif data.get("status") in ("incomplete", "failed"):
         reasons.append("the Retriever Lab run is incomplete")
+    if any(
+        isinstance(row, dict) and row.get("strategy") in (a, b) and row.get("execution_error")
+        for row in data["questions"]
+    ):
+        reasons.append("the selected strategies have retrieval errors")
     if result["unpaired_a"] or result["unpaired_b"]:
         reasons.append(
             f"{result['unpaired_a']} questions only in {a}, {result['unpaired_b']} only in {b}, "

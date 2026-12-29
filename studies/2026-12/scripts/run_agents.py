@@ -148,8 +148,8 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
                 search_receipt=receipt if arm == "index" else None,
             )
         except subprocess.TimeoutExpired as exc:
-            verify_started_timeout(exc, model)
-            run = {"output": None, "ended": "timeout", "calls": []}
+            runtime = verify_started_timeout(exc, model)
+            run = {"output": None, "ended": "timeout", "calls": [], **runtime}
         searches = 0
         if arm == "index":
             events = receipt.read_text().splitlines() if receipt.exists() else []

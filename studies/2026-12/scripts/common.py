@@ -128,9 +128,7 @@ def study_id(corpus: str, docs: list[dict] | None = None) -> str:
 def check_run(rows: list[dict], identity: str) -> None:
     if any(row.get("study_id") != identity for row in rows):
         raise ValueError("Study inputs changed or lack provenance. Use a fresh results directory.")
-    runtimes = {
-        (r.get("resolved_model"), r.get("cli_version")) for r in rows if r.get("error") != "timeout"
-    }
+    runtimes = {(r.get("resolved_model"), r.get("cli_version")) for r in rows}
     if len(runtimes) > 1 or any(not model or not version for model, version in runtimes):
         raise ValueError("Missing or inconsistent model and CLI versions in study results")
 
@@ -195,7 +193,7 @@ def native(runtime: str, args: list[str], **kwargs) -> subprocess.CompletedProce
     return result
 
 
-def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> None:
+def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
     """A launcher deadline without a model init leaves the item pending."""
     output = exc.stdout or b""
     if isinstance(output, bytes):
@@ -213,8 +211,9 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> None:
             and event.get("subtype") == "init"
             and isinstance(resolved, str)
             and (resolved == model or resolved.startswith(model + "-"))
+            and event.get("claude_code_version")
         ):
-            return
+            return {"resolved_model": resolved, "cli_version": event["claude_code_version"]}
     raise StudyInterruptedError("Claude Code timed out before reporting model startup") from exc
 
 
