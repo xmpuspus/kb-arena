@@ -13,8 +13,6 @@ import logging
 import math
 import os
 import sys
-from contextvars import ContextVar
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -44,6 +42,7 @@ from kb_arena.benchmark.manifest import (  # noqa: E402
     question_ids_fingerprint,
 )
 from kb_arena.benchmark.questions import discover_corpora, load_questions  # noqa: E402
+from kb_arena.llm.client import CostMeter, _charge_retrieval, _cost_meter  # noqa: E402
 from kb_arena.models.benchmark import RetrievalMetrics  # noqa: E402
 from kb_arena.models.retrieval import RetrievalTrace  # noqa: E402
 from kb_arena.settings import settings  # noqa: E402
@@ -60,33 +59,6 @@ class RetrievalExecutionError(RuntimeError):
         super().__init__(message)
         self.retrieval_tokens = retrieval_tokens
         self.retrieval_cost_usd = retrieval_cost_usd
-
-
-class CostCapReachedError(RuntimeError):
-    """A run has spent its cost cap and still has questions to run."""
-
-
-@dataclass
-class CostMeter:
-    """What the retrieval-time model calls of one run have spent. A cap of 0 is no cap."""
-
-    cap: float
-    spent: float = 0.0
-    stopped: bool = False
-
-    @property
-    def full(self) -> bool:
-        return self.cap > 0 and self.spent >= self.cap
-
-
-# Lab and optimize share `_retrieve_only`, so the meter is charged there.
-_cost_meter: ContextVar[CostMeter | None] = ContextVar("kb_arena_cost_meter", default=None)
-
-
-def _charge(cost_usd: float) -> None:
-    meter = _cost_meter.get()
-    if meter is not None:
-        meter.spent += cost_usd
 
 
 class _PatchLLMClient:
@@ -133,7 +105,6 @@ async def _retrieve_only(
             else:
                 result = await strategy.query(question_text, top_k=top_k, corpus=corpus)
     except Exception as exc:
-        _charge(usage.cost_usd)
         raise RetrievalExecutionError(
             f"strategy {strategy.name!r} failed to retrieve for {question_text!r}: {exc}",
             retrieval_tokens=usage.total_tokens,
@@ -150,9 +121,8 @@ async def _retrieve_only(
         result.retrieval.retrieval_cost_usd = max(
             result.retrieval.retrieval_cost_usd, usage.cost_usd
         )
-        _charge(result.retrieval.retrieval_cost_usd)
+        _charge_retrieval(result.retrieval.retrieval_cost_usd - usage.cost_usd)
         return result.retrieval
-    _charge(usage.cost_usd)
     raise RetrievalExecutionError(
         f"strategy {strategy.name!r} returned no retrieval trace for {question_text!r}",
         retrieval_tokens=usage.total_tokens,

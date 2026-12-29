@@ -677,11 +677,10 @@ async def _score_trial(
     can compute CIs, paired significance, and win-rate.
     """
     from kb_arena.benchmark.retriever_lab import (
-        CostCapReachedError,
-        _cost_meter,
         _PatchLLMClient,
         _retrieve_only,
     )
+    from kb_arena.llm.client import CostCapReachedError, _cost_meter
     from kb_arena.strategies import get_strategy
 
     meter = _cost_meter.get()
@@ -707,10 +706,14 @@ async def _score_trial(
                 try:
                     trace = await _retrieve_only(inst, q.question, cfg.top_k, corpus=corpus)
                 except Exception as exc:
+                    if meter is not None and meter.stopped:
+                        raise CostCapReachedError from exc
                     raise OptimizationTrialError(
                         f"retrieval failed for strategy {strategy!r}, config {cfg}, "
                         f"question {getattr(q, 'id', '<unknown>')!r}: {exc}"
                     ) from exc
+                if meter is not None and meter.stopped:
+                    raise CostCapReachedError
                 # The lab reads the graded file, so this path must too, or a
                 # sweep ranks configs on binary relevance and a proxy bpref
                 # while the report beside it uses the judge's own grades.
@@ -883,12 +886,8 @@ async def run_optimize(
         )
         return 1
 
-    from kb_arena.benchmark.retriever_lab import (
-        CostCapReachedError,
-        CostMeter,
-        _cost_meter,
-        _match_level,
-    )
+    from kb_arena.benchmark.retriever_lab import _match_level
+    from kb_arena.llm.client import CostCapReachedError, CostMeter, _cost_meter
 
     selected_count = len(questions)
     questions = [q for q in questions if _match_level(q) != "unscored"]
