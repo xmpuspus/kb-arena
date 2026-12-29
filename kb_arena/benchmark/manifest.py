@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,11 @@ def question_set_fingerprint(questions) -> str:
     """Stable across file order and process runs. Changes when any field of a question changes."""
     rows = sorted((_question_record(q) for q in questions), key=lambda r: str(r.get("id")))
     return _digest(rows)
+
+
+def question_ids_fingerprint(ids: Iterable[str]) -> str:
+    """Identify a question sample using the IDs recorded in the result rows."""
+    return hashlib.sha256(json.dumps(sorted(ids)).encode()).hexdigest()
 
 
 def qrels_fingerprint(corpus: str) -> str | None:

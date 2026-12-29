@@ -221,8 +221,14 @@ async def test_unscored_questions_are_excluded_from_tiers_ci_and_ceiling(monkeyp
     assert rows["unscored"]["recall_at_k"] is None
     assert rows["section"]["retrieval_tokens"] == 0
     assert rows["section"]["retrieval_cost_usd"] == 0.0
+    from kb_arena.benchmark.manifest import question_ids_fingerprint
     from kb_arena.benchmark.result_schema import read_lab_run
 
+    manifest = data["manifests"]["test"]
+    assert manifest["question_ids_fingerprint"] == question_ids_fingerprint(rows)
+    assert manifest["scored_question_ids_fingerprint"] == question_ids_fingerprint(
+        ["document", "section", "chunk"]
+    )
     record = read_lab_run(data).results[0]
     assert record.row_count == 3
     assert record.proven

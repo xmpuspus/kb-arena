@@ -38,7 +38,11 @@ from kb_arena.benchmark.ir_metrics import (  # noqa: E402  # noqa: E402
     match_class,
     source_ref_targets,
 )
-from kb_arena.benchmark.manifest import build_manifest, corpus_input_fingerprint  # noqa: E402
+from kb_arena.benchmark.manifest import (  # noqa: E402
+    build_manifest,
+    corpus_input_fingerprint,
+    question_ids_fingerprint,
+)
 from kb_arena.benchmark.questions import discover_corpora, load_questions  # noqa: E402
 from kb_arena.models.benchmark import RetrievalMetrics  # noqa: E402
 from kb_arena.models.retrieval import RetrievalTrace  # noqa: E402
@@ -872,6 +876,12 @@ async def _run_corpora_loop(
         )
         overall["manifests"][corp]["corpus_input_fingerprint"] = (
             input_fingerprint if input_fingerprint == corpus_input_fingerprint(corp) else None
+        )
+        overall["manifests"][corp]["question_ids_fingerprint"] = question_ids_fingerprint(
+            q.id for q in questions
+        )
+        overall["manifests"][corp]["scored_question_ids_fingerprint"] = question_ids_fingerprint(
+            q.id for q in questions if _match_level(q) != "unscored"
         )
 
         if meter.stopped or not run_ceiling:

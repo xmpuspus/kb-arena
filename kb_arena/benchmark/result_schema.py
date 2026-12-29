@@ -114,6 +114,8 @@ class StrategyResult(BaseModel):
     rows_unidentified: bool = False
     duplicate_ids: bool = False
     unscored_rows: int = 0
+    scored_ids: frozenset[str] = Field(default_factory=frozenset)
+    unscored_ids: frozenset[str] = Field(default_factory=frozenset)
     summary: dict = Field(default_factory=dict)
 
     @property
@@ -277,6 +279,8 @@ class LabRun(BaseModel):
                 f"holds strategies that scored {ranked[0]} and {ranked[-1]} questions, so "
                 f"no one count describes what the bundle covers"
             )
+        if len({r.scored_ids for r in rows}) > 1:
+            return None, "holds strategies that scored different question IDs"
         return counts.pop(), ""
 
     def unscored_for(self, corpus: str) -> int:
@@ -328,8 +332,8 @@ def _run_id_in(data: dict) -> str:
     return raw.strip() if isinstance(raw, str) and raw.strip() else ""
 
 
-def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, bool, int]]:
-    """Per corpus and strategy: rows scored, their digest, two ways the ids fail, and unscored.
+def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
+    """Collect scored and unscored row evidence by corpus and strategy.
 
     The lab writes one row per question it tried, so the rows say which questions
     a strategy scored. Two short runs of the same size that covered different
@@ -339,8 +343,8 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
 
     ids: dict[tuple[str, str], list[str]] = {}
     unidentified: set[tuple[str, str]] = set()
-    distinct: dict[tuple[str, str], set[str]] = {}
-    unscored: dict[tuple[str, str], set[str]] = {}
+    scored_ids: dict[tuple[str, str], set[str]] = {}
+    unscored_ids: dict[tuple[str, str], list[str]] = {}
     rows = data.get("questions")
     # A container that is not a list carries no rows. Iterating it raised
     # TypeError on `{"questions": 42}`, and a reader that crashes tells a
@@ -354,33 +358,41 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], tuple[int, str, bool, boo
         # whose every query failed reads as zero scored rather than as a
         # strategy with no witness at all.
         ids.setdefault(pair, [])
-        distinct.setdefault(pair, set())
+        scored_ids.setdefault(pair, set())
+        unscored_ids.setdefault(pair, [])
         if row.get("execution_error") is not None:
             continue
         qid = row.get("question_id")
+        valid = isinstance(qid, str) and bool(qid.strip())
+        if not valid:
+            unidentified.add(pair)
         if row.get("match_level") == "unscored":
-            if isinstance(qid, str) and qid.strip():
-                unscored.setdefault(pair, set()).add(json.dumps(qid))
+            if valid:
+                unscored_ids[pair].append(qid)
             continue
         # `str()` maps null to "None", the same text a real id of "None" gives,
         # so two different question sets hashed alike. JSON keeps them apart.
-        if not isinstance(qid, str) or not qid.strip():
-            unidentified.add(pair)
         ids[pair].append(json.dumps(qid))
-        distinct[pair].add(json.dumps(qid))
+        if valid:
+            scored_ids[pair].add(qid)
     # The count stays over every scored row, so two files that grouped
     # together still do. A repeated id is a separate fact: one question stood in
     # for another, and the sample is not the size the file claims.
-    return {
-        pair: (
-            len(scored),
-            question_digest(scored),
-            pair in unidentified,
-            len(distinct[pair]) < len(scored),
-            len(unscored.get(pair, set()) - distinct[pair]),
-        )
-        for pair, scored in ids.items()
-    }
+    result = {}
+    for pair, scored in ids.items():
+        scored_set = scored_ids[pair]
+        unscored_set = set(unscored_ids[pair])
+        result[pair] = {
+            "rows_present": True,
+            "row_count": len(scored),
+            "row_digest": question_digest(scored),
+            "rows_unidentified": pair in unidentified,
+            "duplicate_ids": len(scored_set | unscored_set) < len(scored) + len(unscored_ids[pair]),
+            "unscored_rows": len(unscored_set - scored_set),
+            "scored_ids": scored_set,
+            "unscored_ids": unscored_set,
+        }
+    return result
 
 
 def read_lab_run(data: dict) -> LabRun:
@@ -410,22 +422,14 @@ def read_lab_run(data: dict) -> LabRun:
                 unreadable_strategies.append((str(corpus_name), str(strategy)))
                 continue
             pair = (str(corpus_name), str(strategy))
-            row_count, digest, unidentified, duplicated, unscored = rows.get(
-                pair, (0, "none", False, False, 0)
-            )
             claimed = summary.get("questions")
             results.append(
                 StrategyResult(
                     corpus=str(corpus_name),
                     strategy=str(strategy),
                     claimed=claimed if is_count(claimed) else None,
-                    rows_present=pair in rows,
-                    row_count=row_count,
-                    row_digest=digest,
-                    rows_unidentified=unidentified,
-                    duplicate_ids=duplicated,
-                    unscored_rows=unscored,
                     summary=summary,
+                    **rows.get(pair, {}),
                 )
             )
     # A lab file that carries a bare `manifest` key and no `manifests` map is

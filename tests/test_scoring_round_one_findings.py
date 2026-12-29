@@ -18,6 +18,7 @@ import pytest
 from kb_arena.benchmark import optimizer, retriever_lab, runner, variance
 from kb_arena.benchmark.evidence import _measurement_problems
 from kb_arena.benchmark.ir_metrics import compute_all, match_class
+from kb_arena.benchmark.manifest import question_ids_fingerprint
 from kb_arena.benchmark.result_schema import read_lab_run
 from kb_arena.chatbot.router import IntentRouter
 from kb_arena.llm.client import LLMClient, LLMResponse, _compute_cost
@@ -470,22 +471,39 @@ def test_the_evidence_bundle_accepts_a_whole_run_with_an_unscored_question(tmp_p
     assert "scored 2 of the 3" in _problems(tmp_path, _lab_file(unscored=0, scored=2))[0]
 
 
+def test_the_evidence_bundle_refuses_strategies_scoring_different_question_ids(tmp_path):
+    data = _lab_file(unscored=1, scored=2)
+    data["corpora"]["demo"]["hybrid"] = data["corpora"]["demo"]["bm25"]
+    rows = [{**row, "strategy": "hybrid"} for row in data["questions"]]
+    data["questions"].extend(rows)
+    assert _problems(tmp_path, data) == []
+    rows[0]["match_level"], rows[-1]["match_level"] = (
+        rows[-1]["match_level"],
+        rows[0]["match_level"],
+    )
+    assert "different question IDs" in _problems(tmp_path, data)[0]
+
+
 def test_the_evidence_bundle_refuses_a_run_the_cap_stopped(tmp_path):
     problems = _problems(tmp_path, _lab_file(unscored=0, scored=3, stopped=True))
 
     assert "cost cap" in problems[0]
 
 
-def _gate(tmp_path, data):
+def _gate(tmp_path, data, *, qrels_fingerprint="b" * 12, omit=()):
     identity = {
         "question_split": "all",
         "question_count": 3,
         "top_k": 5,
         "question_set_fingerprint": "a" * 12,
-        "qrels_fingerprint": "b" * 12,
+        "qrels_fingerprint": qrels_fingerprint,
+        "question_ids_fingerprint": question_ids_fingerprint(["q0", "q1", "u0"]),
+        "scored_question_ids_fingerprint": question_ids_fingerprint(["q0", "q1"]),
         "corpus_input_fingerprint": "c" * 64,
         "chunk": {"tokens": 500, "overlap_tokens": 50},
     }
+    for field in omit:
+        del identity[field]
     data["manifests"]["demo"] = identity
     baseline = tmp_path / "baseline.json"
     baseline.write_text(
@@ -522,7 +540,32 @@ def test_the_gate_accepts_a_whole_run_with_an_unscored_question(tmp_path):
     short = _lab_file(unscored=0, scored=2)
     # The rows are the witness, so a summary that only claims the third one fails.
     short["corpora"]["demo"]["bm25"]["unscored"] = 1
-    assert "did not score all 3" in _gate(tmp_path, short).stderr
+    assert "evaluation question IDs" in _gate(tmp_path, short).stderr
+
+
+def test_the_gate_rejects_a_question_outside_the_baseline(tmp_path):
+    data = _lab_file(unscored=1, scored=2)
+    data["questions"][0]["question_id"] = "different"
+    assert "evaluation question IDs" in _gate(tmp_path, data).stderr
+
+
+def test_the_gate_rejects_a_different_scored_subset(tmp_path):
+    data = _lab_file(unscored=1, scored=2)
+    data["questions"][0]["match_level"] = "unscored"
+    data["questions"][-1]["match_level"] = "section"
+    assert "scored question IDs" in _gate(tmp_path, data).stderr
+
+
+def test_the_gate_accepts_inline_judgments_without_an_external_qrels_file(tmp_path):
+    result = _gate(tmp_path, _lab_file(unscored=1, scored=2), qrels_fingerprint=None)
+    assert result.returncode == 0, result.stderr
+    result = _gate(tmp_path, _lab_file(unscored=1, scored=2), omit=("qrels_fingerprint",))
+    assert "Missing or invalid comparison input: qrels_fingerprint" in result.stderr
+
+
+def test_the_gate_rejects_an_identity_missing_its_question_ids_fingerprint(tmp_path):
+    result = _gate(tmp_path, _lab_file(unscored=1, scored=2), omit=("question_ids_fingerprint",))
+    assert "Missing or invalid comparison input: question_ids_fingerprint" in result.stderr
 
 
 @pytest.mark.parametrize("qid", ["q0", None, " "])
