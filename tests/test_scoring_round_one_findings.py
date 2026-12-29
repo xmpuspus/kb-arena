@@ -387,6 +387,12 @@ def test_blank_judgments_and_invalid_plugin_costs():
         RetrievalTrace(query="q", retrieval_cost_usd=float("inf"))
 
 
+def test_specific_negative_beats_an_ancestor_with_a_strategy_prefix():
+    chunk = _chunk("L0:doc::sec::passage::7")
+    result = compute_all([chunk], {"L0:doc::sec"}, k=1, judged_nonrelevant={"doc::sec::passage"})
+    assert not result.recall_at_k
+
+
 def test_a_stored_label_with_the_qna_prefix_still_matches():
     m = compute_all(retrieved=[QNA], expected_ids={"qna::doc::sec::0"}, k=5)
     assert m.recall_at_k == 1.0

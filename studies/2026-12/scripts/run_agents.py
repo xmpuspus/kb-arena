@@ -162,7 +162,7 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
                     searches += 1
                 else:
                     raise StudyInterruptedError("Index query failed. Check the search server.")
-            if pending:
+            if pending and run["output"] is not None:
                 raise StudyInterruptedError(
                     "Index query failed. Retry after checking the search server."
                 )

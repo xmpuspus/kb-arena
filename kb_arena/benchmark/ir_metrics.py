@@ -64,13 +64,15 @@ def _match_expected(chunk_id: str, expected: set[str]) -> str | None:
     for cand in candidates:
         if cand and cand in expected:
             return cand
+    parents = []
     for cand in candidates:
         parts = cand.split("::")
         for n in range(len(parts) - 1, 0, -1):
             prefix = "::".join(parts[:n])
             if prefix and prefix in expected:
-                return prefix
-    return None
+                parents.append(prefix)
+                break
+    return max(parents, key=lambda p: p.count("::"), default=None)
 
 
 def source_ref_targets(refs: set[str] | list[str]) -> set[str]:

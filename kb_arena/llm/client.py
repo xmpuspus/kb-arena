@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import random
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
@@ -109,7 +110,9 @@ class CostMeter:
 
     @property
     def full(self) -> bool:
-        return self.cap > 0 and self.spent >= self.cap
+        return self.cap > 0 and (
+            self.spent >= self.cap or math.isclose(self.spent, self.cap, rel_tol=1e-12)
+        )
 
 
 _cost_meter: ContextVar[CostMeter | None] = ContextVar("kb_arena_cost_meter", default=None)

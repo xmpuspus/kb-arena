@@ -199,6 +199,7 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
     if isinstance(output, bytes):
         output = output.decode(errors="replace")
     runtime = None
+    responded = False
     calls = []
     for line in output.splitlines():
         try:
@@ -211,7 +212,8 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
             raise StudyInterruptedError(
                 "Launcher timed out after a provider result or error"
             ) from exc
-        if event.get("type") == "assistant":
+        if event.get("type") == "assistant" and not event.get("error"):
+            responded = True
             for block in event["message"]["content"]:
                 if block.get("type") == "tool_use":
                     calls.append({"tool": block["name"], "input": json.dumps(block["input"])})
@@ -224,7 +226,7 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
             and event.get("claude_code_version")
         ):
             runtime = {"resolved_model": resolved, "cli_version": event["claude_code_version"]}
-    if runtime:
+    if runtime and responded:
         return {**runtime, "calls": calls}
     raise StudyInterruptedError("Claude Code timed out before reporting model startup") from exc
 
@@ -268,6 +270,8 @@ def claude(
             for block in event.get("message", {}).get("content", []):
                 if isinstance(block, dict) and block.get("is_error"):
                     message = str(block.get("content", ""))
+                    if "permission denied" in message.lower():
+                        raise StudyInterruptedError("The tool could not read the study documents")
                     timeouts += int("search timed out" in message or "Command timed out" in message)
         elif event.get("type") == "assistant":
             calls += [

@@ -94,9 +94,12 @@ and the original Wix file run of 200 questions. The 251 sessions in the
 checkpoint come from the restarted runs. Keep the earlier pilots separate.
 
 The Wix team used a model to distill the chat questions and experts to check
-them. Report ExpertWritten and Simulated separately. A subscription
+them. Report ExpertWritten and Simulated separately.
+
+A subscription
 limit, failed launch or interrupted process leaves an item pending. A
-session that reaches its protocol timeout counts as a miss. The 900-second
+session that times out after an assistant response counts as a miss, even
+during a pending index search. Startup alone leaves it pending. The 900-second
 limit replaces the first 420 seconds for the repeated comparison.
 Run one session at a time and omit comparisons of elapsed time.
 

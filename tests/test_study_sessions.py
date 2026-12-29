@@ -96,6 +96,9 @@ def test_agent_deadline_counts_as_a_miss(study, tmp_path, monkeypatch):
 
 def test_timeout_after_provider_error_stays_pending(study):
     init = {"type": "system", "subtype": "init", "model": "m", "claude_code_version": "1"}
+    with pytest.raises(study.common.StudyInterruptedError):
+        exc = subprocess.TimeoutExpired("claude", 900, output=json.dumps(init).encode())
+        study.common.verify_started_timeout(exc, "m")
     output = json.dumps(init) + '\n{"type":"result","api_error_status":429}'
     exc = subprocess.TimeoutExpired("claude", 900, output=output.encode())
     with pytest.raises(study.common.StudyInterruptedError, match="provider"):

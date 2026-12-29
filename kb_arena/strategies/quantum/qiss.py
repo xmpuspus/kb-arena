@@ -228,7 +228,8 @@ class QISSStrategy(Strategy):
                 ),
             )
             lines = [ln.strip("-• \t") for ln in (resp.text or "").splitlines() if ln.strip()]
-            subs = [ln for ln in lines if len(ln) > 3][: settings.qiss_max_subqueries]
+            subs = [ln for ln in lines if ln and (len(ln) > 3 or ln == question.strip())]
+            subs = subs[: settings.qiss_max_subqueries]
             if not subs and is_retrieval_only():
                 raise ValueError("QISS returned no usable sub-queries")
             return subs or [question]

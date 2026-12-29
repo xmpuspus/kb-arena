@@ -186,3 +186,14 @@ async def test_qiss_lab_refuses_an_empty_rewrite(monkeypatch):
     with retriever_lab._PatchLLMClient(), pytest.raises(ValueError, match="no usable"):
         await strategy._maybe_decompose("question")
     assert await strategy._maybe_decompose("question") == ["question"]
+    monkeypatch.setattr(LLMClient, "_call", AsyncMock(return_value=LLMResponse(text="IAM")))
+    with retriever_lab._PatchLLMClient():
+        assert await strategy._maybe_decompose("IAM") == ["IAM"]
+
+
+def test_sequential_paid_calls_stop_at_the_decimal_cap():
+    meter = CostMeter(cap=0.10)
+    for _ in range(10):
+        assert not meter.full
+        meter.spent += 0.01
+    assert meter.full
