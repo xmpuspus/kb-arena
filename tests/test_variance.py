@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from kb_arena.benchmark import variance
-from kb_arena.benchmark.manifest import CORE_FIELDS, seed_identity
+from kb_arena.benchmark.manifest import CORE_FIELDS, build_manifest, seed_identity
 from kb_arena.settings import settings
 
 
@@ -109,6 +110,30 @@ def test_two_keys_never_share_a_spread():
 
     assert len(rows) == 2, "a different top_k is a different experiment"
     assert all(row["metrics"]["accuracy_by_tier"]["runs"] == 1 for row in rows)
+
+
+@pytest.mark.parametrize(
+    ("strategy", "changed_setting", "before", "after"),
+    [
+        ("hybrid", "openai_fast_model", "router-a", "router-b"),
+        ("qiss", "qiss_decompose", False, True),
+        ("qiss", "qiss_fanout", 4, 6),
+    ],
+)
+def test_retrieval_settings_separate_lab_repeats(
+    tmp_path, monkeypatch, strategy, changed_setting, before, after
+):
+    monkeypatch.setattr(settings, "datasets_path", str(tmp_path))
+    monkeypatch.setattr(settings, "llm_provider", "openai")
+    question = SimpleNamespace(id="q1")
+
+    def run(value):
+        monkeypatch.setattr(settings, changed_setting, value)
+        manifest = build_manifest("c", [question], top_k=5, split="", reference_free=True)
+        return {"corpus": "c", "strategy": strategy, "manifest": manifest, "records": [{}]}
+
+    groups = variance.group_by_key([run(before), run(before), run(after)])
+    assert sorted(len(group) for group in groups.values()) == [1, 2]
 
 
 def test_repeats_of_one_experiment_group_into_one_row():

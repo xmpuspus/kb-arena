@@ -123,6 +123,24 @@ def generation_identity() -> dict[str, str]:
     return {"provider": provider, "model": model}
 
 
+def retrieval_identity() -> dict[str, Any]:
+    """Settings that change Hybrid routing or QISS retrieval."""
+    provider = settings.llm_provider
+    routing_model = {
+        "anthropic": settings.fast_model,
+        "openai": settings.openai_fast_model,
+        "ollama": settings.ollama_fast_model,
+    }.get(provider, "")
+    return {
+        "hybrid_router": {"provider": provider, "model": routing_model},
+        "qiss": {
+            "fanout": max(settings.qiss_fanout, 1),
+            "decompose": settings.qiss_decompose,
+            "max_subqueries": settings.qiss_max_subqueries if settings.qiss_decompose else None,
+        },
+    }
+
+
 def embedding_identity() -> dict[str, str]:
     provider = settings.embedding_provider
     model = {
@@ -210,7 +228,12 @@ CORE_FIELDS = (
 
 
 def core_of(manifest: dict) -> dict:
-    return {field: manifest.get(field) for field in CORE_FIELDS}
+    core = {field: manifest.get(field) for field in CORE_FIELDS}
+    # Preserve the digest of older results. Their unknown retrieval setup is
+    # kept separate from runs that record these settings.
+    if "retrieval" in manifest:
+        core["retrieval"] = manifest["retrieval"]
+    return core
 
 
 def build_manifest(
@@ -230,6 +253,7 @@ def build_manifest(
         "question_set_fingerprint": question_set_fingerprint(questions),
         "qrels_fingerprint": qrels_fingerprint(corpus),
         "generation": generation_identity(),
+        "retrieval": retrieval_identity(),
         # RAGAS adds judge calls and changes the recorded scores and cost.
         "scoring": {
             "reference_free": reference_free,
