@@ -108,3 +108,13 @@ embedding revision. It rejects mixed CLI versions and resolved models.
 The index endpoint includes the same study digest. An exam folder separates
 the documents from the labels. File path checks take place after each call
 and do not isolate the process.
+
+The December release defers system 6. Its external builds lack a record
+that links them to the current inputs. The summary omits this comparison.
+Check the source and run each build in isolation before adding it back.
+
+The public replay needs only Python. The separate collection scripts use a
+local subscription launcher. Set `KB_STUDY_LAUNCHER` to its absolute path.
+The scripts pass the runtime name, then `--`, then the native CLI arguments.
+The launcher must use a subscription login and stop if it cannot check
+that login. The repository does not include this local tool.
