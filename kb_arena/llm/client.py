@@ -143,6 +143,15 @@ def is_retrieval_only() -> bool:
     return _retrieval_only_mode.get()
 
 
+def _skip_model_call(purpose: Literal["retrieval", "answer"]) -> bool:
+    if purpose == "retrieval":
+        _guard_retrieval_call()
+        return False
+    if purpose == "answer":
+        return is_retrieval_only()
+    raise ValueError("Model call purpose must be 'retrieval' or 'answer'")
+
+
 _RETRYABLE_HTTP_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 _BACKOFF_CAP_S = 30.0
 _BACKOFF_JITTER_S = 0.5
@@ -272,7 +281,7 @@ class LLMClient:
         **kwargs,
     ) -> str:
         """Cheap classification call. Fast model, ~20 tokens, <50ms."""
-        if _retrieval_only_mode.get() and purpose == "answer":
+        if _skip_model_call(purpose):
             return ""
         user_content = query
         if history:
@@ -280,8 +289,6 @@ class LLMClient:
             ctx = "\n".join(f"{t['role']}: {t['content'][:500]}" for t in turns)
             user_content = f"Conversation:\n{ctx}\n\nCurrent query: {query}"
 
-        if purpose == "retrieval":
-            _guard_retrieval_call()
         resp = await self._call("fast", system_prompt, user_content, max_tokens=100, **kwargs)
         if purpose == "retrieval":
             _record_retrieval_usage(resp)
@@ -310,11 +317,9 @@ class LLMClient:
         **kwargs,
     ) -> LLMResponse:
         """Generate text; Retriever Lab requires explicit retrieval-purpose calls."""
-        if _retrieval_only_mode.get() and purpose == "answer":
+        if _skip_model_call(purpose):
             return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
         user_content = f"Context:\n{context}\n\nQuery: {query}" if context else query
-        if purpose == "retrieval":
-            _guard_retrieval_call()
         response = await self._call("generate", system_prompt, user_content, **kwargs)
         return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
@@ -327,10 +332,8 @@ class LLMClient:
         **kwargs,
     ) -> LLMResponse:
         """Entity/relationship extraction. Generate model, structured output."""
-        if _retrieval_only_mode.get() and purpose == "answer":
+        if _skip_model_call(purpose):
             return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
-        if purpose == "retrieval":
-            _guard_retrieval_call()
         response = await self._call("generate", system_prompt, text, **kwargs)
         return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
@@ -340,6 +343,8 @@ class LLMClient:
         reference: str,
         system_prompt: str,
         question: str = "",
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
         """LLM-as-judge evaluation. Uses judge model to avoid same-model bias.
@@ -347,13 +352,16 @@ class LLMClient:
         The judge scores whether the candidate answers the question, so the question
         goes first. Without it the judge can only measure similarity to the reference.
         """
+        if _skip_model_call(purpose):
+            return LLMResponse(text="")
         parts = []
         if question:
             parts.append(JUDGE_USER_TEMPLATE["question"].format(question=question))
         parts.append(JUDGE_USER_TEMPLATE["reference"].format(reference=reference))
         parts.append(JUDGE_USER_TEMPLATE["candidate"].format(answer=answer))
         user_content = "\n\n".join(parts)
-        return await self._call("judge", system_prompt, user_content, max_tokens=400, **kwargs)
+        response = await self._call("judge", system_prompt, user_content, max_tokens=400, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def _call(
         self,
@@ -439,8 +447,13 @@ class LLMClient:
         include_usage: bool = False,
         **kwargs,
     ) -> AsyncIterator[str | LLMResponse]:
-        """Stream text deltas and optionally a final per-call usage marker."""
+        """Stream answer deltas and optionally a final per-call usage marker."""
         from kb_arena.llm.providers import ProviderResponse
+
+        if is_retrieval_only():
+            if include_usage:
+                yield LLMResponse(text="")
+            return
 
         model = self._models["generate"]
         user_content = f"Context:\n{context}\n\nQuery: {query}" if context else query

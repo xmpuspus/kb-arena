@@ -25,6 +25,7 @@ from typing import Any
 
 import chromadb
 
+from kb_arena.llm.client import is_retrieval_only
 from kb_arena.models.document import Document
 from kb_arena.models.retrieval import RetrievalTrace, RetrievedChunk
 from kb_arena.settings import settings
@@ -50,18 +51,20 @@ ANSWER_SYSTEM_PROMPT = (
 )
 
 
-def _parse_judge_decision(text: str) -> tuple[bool, str]:
-    """Parse the judge's JSON verdict; treat anything unparseable as "enough".
-
-    A malformed verdict must not buy another retrieval round for free — that
-    would spend the budget on guessing instead of on a real signal, so the
-    loop stops and answers with whatever context it already has.
-    """
+def _parse_judge_decision(text: str, *, strict: bool = False) -> tuple[bool, str]:
+    """Parse a verdict. Normal queries can stop on a malformed verdict."""
     cleaned = re.sub(r"```(?:json)?\s*", "", text or "").strip().rstrip("`").strip()
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
-        return True, ""
+        data = None
+    if strict and (
+        not isinstance(data, dict)
+        or type(data.get("enough")) is not bool
+        or not isinstance(data.get("refined_query"), str)
+        or (not data["enough"] and not data["refined_query"].strip())
+    ):
+        raise ValueError("Agentic judge returned an invalid verdict")
     if not isinstance(data, dict):
         return True, ""
     enough = bool(data.get("enough", True))
@@ -195,7 +198,9 @@ class AgenticStrategy(Strategy):
             llm_calls_used += 1
             spent_tokens += judge_resp.total_tokens
             spent_cost += judge_resp.cost_usd
-            enough, refined_query = _parse_judge_decision(judge_resp.text)
+            enough, refined_query = _parse_judge_decision(
+                judge_resp.text, strict=is_retrieval_only()
+            )
             if enough:
                 stop_reason = "judge_satisfied"
                 break

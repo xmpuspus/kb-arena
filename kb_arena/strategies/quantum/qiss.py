@@ -204,18 +204,15 @@ class QISSStrategy(Strategy):
     async def _maybe_decompose(self, question: str) -> list[str]:
         """Split a multi-hop question into sub-queries when decomposition is gated on.
 
-        Returns `[question]` when disabled or when the LLM yields nothing, so the
-        default path is a clean single-query fidelity rerank. A failed call also
-        returns `[question]`, except in Retriever Lab and optimize, where it raises:
-        a score for the unsplit question would not measure the split.
+        Normal queries can use the original question when the split fails.
+        Retriever Lab and optimize require a usable rewrite when enabled.
         """
+        from kb_arena.llm.client import LLMClient, is_retrieval_only
         from kb_arena.settings import settings
 
         if not settings.qiss_decompose:
             return [question]
         try:
-            from kb_arena.llm.client import LLMClient
-
             llm = self._llm or LLMClient()
             # The instruction goes in system_prompt (NOT empty — the Anthropic
             # provider sets cache_control on the system block and 400s on an empty
@@ -232,10 +229,10 @@ class QISSStrategy(Strategy):
             )
             lines = [ln.strip("-• \t") for ln in (resp.text or "").splitlines() if ln.strip()]
             subs = [ln for ln in lines if len(ln) > 3][: settings.qiss_max_subqueries]
+            if not subs and is_retrieval_only():
+                raise ValueError("QISS returned no usable sub-queries")
             return subs or [question]
         except Exception as exc:  # noqa: BLE001 — decomposition is best-effort
-            from kb_arena.llm.client import is_retrieval_only
-
             if is_retrieval_only():
                 raise
             logger.warning("QISS decomposition failed (%s) — using single query", exc)
