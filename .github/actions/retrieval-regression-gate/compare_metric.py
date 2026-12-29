@@ -103,23 +103,29 @@ def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) ->
     return identity["question_count"]
 
 
-def _unscored(run: dict, corpus: str, strategy: str, summary: dict) -> int:
-    """Questions that ran with no ground truth. The rows are the witness when present."""
+def _covers_questions(run: dict, corpus: str, strategy: str, count: int, expected: int) -> bool:
+    """Verify the scored count and any unscored questions against the rows."""
     rows = run.get("questions")
-    if isinstance(rows, list):
-        return len(
-            {
-                str(row.get("question_id"))
-                for row in rows
-                if isinstance(row, dict)
-                and row.get("corpus") == corpus
-                and row.get("strategy") == strategy
-                and row.get("match_level") == "unscored"
-                and row.get("execution_error") is None
-            }
-        )
-    count = summary.get("unscored")
-    return count if type(count) is int and count >= 0 else 0
+    if rows is None:
+        return count == expected
+    if not isinstance(rows, list) or count < 1:
+        return False
+    seen: set[str] = set()
+    scored = 0
+    for row in rows:
+        if not isinstance(row, dict) or (row.get("corpus"), row.get("strategy")) != (
+            corpus,
+            strategy,
+        ):
+            continue
+        qid = row.get("question_id")
+        if not isinstance(qid, str) or not qid.strip() or qid in seen:
+            return False
+        if row.get("execution_error") is not None:
+            return False
+        seen.add(qid)
+        scored += row.get("match_level") != "unscored"
+    return scored == count and len(seen) == expected
 
 
 def main() -> None:
@@ -169,7 +175,7 @@ def main() -> None:
         if expected_count is not None and (
             errors is None
             or type(count) is not int
-            or count + _unscored(run, corpus, strategy, strategy_result) != expected_count
+            or not _covers_questions(run, corpus, strategy, count, expected_count)
         ):
             failures.append(f"{strategy}: fresh run did not score all {expected_count} questions")
             continue

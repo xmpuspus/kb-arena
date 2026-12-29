@@ -46,7 +46,7 @@ def _holdout_questions(n: int = 3):
             type="factoid",
             hops=1,
             question=f"q{i}?",
-            ground_truth=GroundTruth(answer="a"),
+            ground_truth=GroundTruth(answer="a", source_refs=["doc"]),
             split="holdout",
         )
         for i in range(n)

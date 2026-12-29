@@ -228,6 +228,8 @@ class LabRun(BaseModel):
             return f"{kind}: {message}"
         if kind or message:
             return kind or message
+        if self.stopped_by_cost_cap:
+            return "stopped by the cost cap"
         if self.corpora_named:
             return "no strategy summary could be read"
         return "incomplete" if self.status == "unknown" else self.status

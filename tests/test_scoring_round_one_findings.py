@@ -15,9 +15,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from kb_arena.benchmark import optimizer, retriever_lab, runner
+from kb_arena.benchmark import optimizer, retriever_lab, runner, variance
 from kb_arena.benchmark.evidence import _measurement_problems
 from kb_arena.benchmark.ir_metrics import compute_all, match_class
+from kb_arena.benchmark.result_schema import read_lab_run
 from kb_arena.chatbot.router import IntentRouter
 from kb_arena.llm.client import LLMClient, LLMResponse, _compute_cost
 from kb_arena.models.benchmark import GroundTruth, Question
@@ -272,6 +273,58 @@ def test_a_qna_pair_number_is_not_read_as_a_chunk_number():
     assert _score(chunk, {"doc::sec::0"}).recall_at_k == 0.0
 
 
+QNA = _chunk("qna:qna::doc::sec::0")
+OPAQUE = _chunk("vendor-8f3a", metadata={"source_section_id": "sec"})
+
+
+@pytest.mark.parametrize("chunk", [QNA, OPAQUE], ids=["qna pair", "http retriever"])
+def test_a_chunk_label_matches_the_section_a_chunk_came_from(chunk):
+    found = compute_all(retrieved=[chunk], expected_ids={"doc::sec"}, k=5)
+    sibling = compute_all(retrieved=[chunk], expected_ids={"doc::other"}, k=5)
+
+    assert (found.recall_at_k, found.mrr, found.hits) == (1.0, 1.0, ["doc::sec"])
+    assert sibling.recall_at_k == 0.0
+    kind = {"doc_id": "doc", "metadata": chunk.metadata}
+    assert match_class(chunk.chunk_id, {"doc::sec"}, **kind) == "strict"
+    assert match_class(chunk.chunk_id, {"doc::other"}, **kind) == "unmapped"
+
+
+def test_a_judged_negative_counts_against_the_section_a_chunk_came_from():
+    miss = _chunk("vendor-1", metadata={"source_section_id": "bad"})
+    m = compute_all(
+        retrieved=[miss, OPAQUE], expected_ids={"doc::sec"}, k=5, judged_nonrelevant={"doc::bad"}
+    )
+    assert m.bpref == 0.0
+
+
+def test_a_stored_label_with_the_qna_prefix_still_matches():
+    m = compute_all(retrieved=[QNA], expected_ids={"qna::doc::sec::0"}, k=5)
+    assert m.recall_at_k == 1.0
+
+
+def test_a_graded_pair_label_takes_precedence_over_its_section():
+    labels = {"qna::doc::sec::0": 2.0, "doc::sec": 1.0}
+    m = compute_all(retrieved=[QNA], expected_ids=set(labels), expected_relevance=labels, k=1)
+    assert m.hits == ["qna::doc::sec::0"]
+    assert m.ndcg_at_k == 1.0
+
+
+def test_source_refs_follow_provenance_when_a_vendor_id_looks_like_a_section():
+    chunk = _chunk("other::wrong", metadata={"source_section_id": "sec"})
+    assert _score(chunk, {"other::wrong"}).recall_at_k == 0.0
+    assert _score(chunk, {"doc::sec"}).recall_at_k == 1.0
+    assert compute_all(retrieved=[chunk], expected_ids={"other::wrong"}, k=1).hits == [
+        "other::wrong"
+    ]
+    args = {"doc_level": True, "doc_id": chunk.doc_id, "metadata": chunk.metadata}
+    assert match_class(chunk.chunk_id, {"other::wrong"}, **args) == "unmapped"
+
+
+def test_variance_names_the_cost_cap_as_the_reason_a_run_is_incomplete():
+    run = read_lab_run({**_lab_file(unscored=0, scored=3, stopped=True), "status": "incomplete"})
+    assert "cost cap" in run.failure_reason
+
+
 def test_a_ref_with_a_trailing_separator_counts_as_the_document():
     assert _score(_chunk("doc::sec"), {"doc", "doc::"}).recall_at_k == 1.0
 
@@ -470,6 +523,28 @@ def test_the_gate_accepts_a_whole_run_with_an_unscored_question(tmp_path):
     # The rows are the witness, so a summary that only claims the third one fails.
     short["corpora"]["demo"]["bm25"]["unscored"] = 1
     assert "did not score all 3" in _gate(tmp_path, short).stderr
+
+
+@pytest.mark.parametrize("qid", ["q0", None, " "])
+def test_the_gate_rejects_unscored_rows_without_distinct_question_ids(tmp_path, qid):
+    data = _lab_file(unscored=1, scored=2)
+    data["questions"][-1]["question_id"] = qid
+    assert _gate(tmp_path, data).returncode != 0
+
+
+def test_the_gate_rejects_a_short_run_with_only_a_summary_claim(tmp_path):
+    data = _lab_file(unscored=1, scored=2)
+    del data["questions"]
+    assert _gate(tmp_path, data).returncode != 0
+
+
+def test_variance_counts_only_distinct_unscored_ids_from_question_rows():
+    data = _lab_file(unscored=1, scored=2)
+    (record,) = variance._flatten_lab_run(data, "demo")
+    assert variance._lab_sample_suffix(record) == "-lab"
+    data["questions"][-1]["question_id"] = data["questions"][0]["question_id"]
+    (record,) = variance._flatten_lab_run(data, "demo")
+    assert "partial-2" in variance._lab_sample_suffix(record)
 
 
 def test_the_gate_refuses_a_run_the_cap_stopped(tmp_path):

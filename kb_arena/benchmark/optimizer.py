@@ -883,6 +883,25 @@ async def run_optimize(
         )
         return 1
 
+    from kb_arena.benchmark.retriever_lab import (
+        CostCapReachedError,
+        CostMeter,
+        _cost_meter,
+        _match_level,
+    )
+
+    selected_count = len(questions)
+    questions = [q for q in questions if _match_level(q) != "unscored"]
+    if not questions:
+        console.print(
+            f"[red]Cannot score {corpus}. The selected questions have no ground truth.[/red]"
+        )
+        return 1
+    if len(questions) < selected_count:
+        console.print(
+            f"[dim]Skipping {selected_count - len(questions)} questions without ground truth.[/dim]"
+        )
+
     run_id = uuid4().hex[:8]
     if touches_holdout(questions):
         record_holdout_use(
@@ -892,8 +911,6 @@ async def run_optimize(
             run_id=run_id,
             strategies=list(strategies),
         )
-    from kb_arena.benchmark.retriever_lab import CostCapReachedError, CostMeter, _cost_meter
-
     meter = CostMeter(cap=settings.benchmark_cost_cap_usd)
     out = Path(out_dir) if out_dir else Path(settings.results_path) / f"run_{run_id}"
 

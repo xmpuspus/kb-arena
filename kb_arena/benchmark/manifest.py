@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -160,14 +161,17 @@ def git_sha() -> str | None:
     try:
         dirty = subprocess.run(
             ["git", "status", "--porcelain", "--untracked-files=no"],
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
             capture_output=True,
             text=True,
             timeout=2,
             cwd=Path(__file__).resolve().parents[2],
         )
     except (OSError, subprocess.SubprocessError):
-        return sha
-    if dirty.returncode == 0 and dirty.stdout.strip():
+        return None
+    if dirty.returncode != 0:
+        return None
+    if dirty.stdout.strip():
         # Two different working trees on one commit are two different builds,
         # so a bare "-dirty" would call them repeats of each other. The digest
         # of the uncommitted diff tells them apart.

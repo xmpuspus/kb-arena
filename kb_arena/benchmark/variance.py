@@ -371,7 +371,7 @@ def _lab_records(lab: LabRun, corpus: str | None) -> list[dict]:
         # outrank the summary inside it. A count of 2 over one scored row is a
         # file contradicting itself, and taking the 2 would call the run whole.
         measured = result.summary if result.measured else {}
-        measured = {**measured, "questions": result.reported}
+        measured = {**measured, "questions": result.reported, "unscored": result.unscored_rows}
         manifest = lab.manifests.get(result.corpus)
         record = {
             **measured,

@@ -11,12 +11,15 @@ import json
 import pytest
 
 from kb_arena.benchmark import optimizer as opt
+from kb_arena.models.benchmark import GroundTruth
 
 
 class _Q:
     def __init__(self, qid):
         self.id = qid
         self.question = f"q-{qid}"
+        self.expected_chunks = []
+        self.ground_truth = GroundTruth(answer="a", source_refs=["doc"])
 
 
 @pytest.fixture
@@ -97,6 +100,28 @@ async def test_run_optimize_aborts_without_report_on_trial_failure(patched, monk
     assert code == 1
     assert not (patched / "optimize.json").exists()
     assert "No recommendation report was written" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("include_scored", [True, False])
+async def test_optimizer_excludes_questions_without_ground_truth(
+    patched, monkeypatch, include_scored
+):
+    unscored = _Q(1)
+    unscored.ground_truth.source_refs = []
+    questions = [unscored, _Q(2)] if include_scored else [unscored]
+    monkeypatch.setattr(opt, "load_questions", lambda corpus: questions)
+    seen = []
+
+    async def score(strategy, cfg, documents, questions, metric, baseline, corpus="all"):
+        seen.extend(q.id for q in questions)
+        return opt.TrialResult(cfg=cfg, per_question_scores=[0.7], per_question_latency_ms=[10.0])
+
+    monkeypatch.setattr(opt, "_score_trial", score)
+    code = await opt.run_optimize("demo", "bm25", top_ks=[5], out_dir=str(patched))
+
+    assert seen == ([2] if include_scored else [])
+    assert code == (0 if include_scored else 1)
+    assert (patched / "optimize.json").exists() == include_scored
 
 
 @pytest.mark.asyncio

@@ -13,6 +13,20 @@ from kb_arena.models.benchmark import AnswerRecord, BenchmarkResult, Score
 from kb_arena.settings import settings
 
 
+def test_status_must_confirm_a_clean_revision(monkeypatch):
+    import subprocess
+
+    def status_failed(args, **kwargs):
+        if args[1] == "rev-parse":
+            return subprocess.CompletedProcess(args, 0, stdout="a" * 40)
+        assert args[1] == "status"
+        assert kwargs["env"]["GIT_OPTIONAL_LOCKS"] == "0"
+        raise subprocess.TimeoutExpired(args, 2)
+
+    monkeypatch.setattr(mf.subprocess, "run", status_failed)
+    assert mf.git_sha() is None
+
+
 def _q(
     qid: str,
     text: str,
