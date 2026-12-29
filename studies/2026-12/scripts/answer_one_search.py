@@ -78,7 +78,8 @@ def main(corpus: str) -> None:
                 prompt, "--tools", "", "--json-schema", SCHEMA, cwd=folder, model=AGENT_MODEL
             )
         except subprocess.TimeoutExpired as exc:
-            return {**row, "error": "timeout", **verify_started_timeout(exc, AGENT_MODEL)}
+            runtime = verify_started_timeout(exc, AGENT_MODEL)
+            return {**row, "error": "timeout", **runtime}
         text = run["output"].get("answer")
         if not isinstance(text, str):
             raise StudyInterruptedError("Claude Code returned an invalid answer")

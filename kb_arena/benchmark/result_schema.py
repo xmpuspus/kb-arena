@@ -347,6 +347,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
     ids: dict[tuple[str, str], list[str]] = {}
     unidentified: set[tuple[str, str]] = set()
     invalid_scores: set[tuple[str, str]] = set()
+    manifests = data.get("manifests")
     scored_ids: dict[tuple[str, str], set[str]] = {}
     unscored_ids: dict[tuple[str, str], list[str]] = {}
     rows = data.get("questions")
@@ -371,6 +372,13 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
         if not valid:
             unidentified.add(pair)
         level = row.get("match_level")
+        manifest = manifests.get(pair[0]) if isinstance(manifests, dict) else None
+        if (
+            isinstance(manifest, dict)
+            and "scored_question_ids_fingerprint" in manifest
+            and not level
+        ):
+            invalid_scores.add(pair)
         recall = row.get("recall_at_k")
         if level == "unscored":
             if recall is not None:

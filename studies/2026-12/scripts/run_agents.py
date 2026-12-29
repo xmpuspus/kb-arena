@@ -149,7 +149,7 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
             )
         except subprocess.TimeoutExpired as exc:
             runtime = verify_started_timeout(exc, model)
-            run = {"output": None, "ended": "timeout", "calls": [], **runtime}
+            run = {"output": None, "ended": "timeout", **runtime}
         searches = 0
         if arm == "index":
             events = receipt.read_text().splitlines() if receipt.exists() else []
@@ -162,7 +162,7 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
                     searches += 1
                 else:
                     raise StudyInterruptedError("Index query failed. Check the search server.")
-            if pending and run["output"] is not None:
+            if pending:
                 raise StudyInterruptedError(
                     "Index query failed. Retry after checking the search server."
                 )

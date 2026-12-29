@@ -94,11 +94,12 @@ def test_identical_scores_give_no_difference():
     assert (result["wins"], result["ties"], result["losses"]) == (0, 2, 0)
 
 
-def test_lower_is_better_flips_the_win_count():
+@pytest.mark.parametrize("metric", ["latency_ms", "retrieval_cost_usd", "retrieval_tokens"])
+def test_lower_is_better_flips_the_win_count(metric):
     a = {"q1": 100.0, "q2": 200.0}
     b = {"q1": 50.0, "q2": 250.0}
 
-    result = cmp.paired_compare(a, b, metric="latency_ms", label_a="x", label_b="y")
+    result = cmp.paired_compare(a, b, metric=metric, label_a="x", label_b="y")
 
     assert result["lower_is_better"] is True
     assert (result["wins"], result["losses"]) == (1, 1)

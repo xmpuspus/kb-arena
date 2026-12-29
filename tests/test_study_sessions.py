@@ -79,11 +79,15 @@ def test_agent_deadline_counts_as_a_miss(study, tmp_path, monkeypatch):
     def timed_out(*args, **kwargs):
         init = {"type": "system", "subtype": "init", "model": kwargs["model"]}
         init["claude_code_version"] = "test-version"
-        raise subprocess.TimeoutExpired("claude", 900, output=json.dumps(init).encode())
+        tool = {"type": "tool_use", "name": "Grep", "input": {"path": "docs"}}
+        call = {"type": "assistant", "message": {"content": [tool]}}
+        output = json.dumps(init) + "\n" + json.dumps(call)
+        raise subprocess.TimeoutExpired("claude", 900, output=output.encode())
 
     monkeypatch.setattr(study.run_agents, "claude", timed_out)
     row = study.run_agents.ask(_question("q"), "wixqa", "files", 1, tmp_path, {"one": "one"})
     assert row["error"] == "timeout"
+    assert row["tool_calls"] == 1
     assert row["cli_version"] == "test-version"
     assert row["resolved_model"] == row["model"]
     assert not row["found"]

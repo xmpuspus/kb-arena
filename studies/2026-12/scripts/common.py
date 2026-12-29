@@ -199,6 +199,7 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
     if isinstance(output, bytes):
         output = output.decode(errors="replace")
     runtime = None
+    calls = []
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -210,6 +211,10 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
             raise StudyInterruptedError(
                 "Launcher timed out after a provider result or error"
             ) from exc
+        if event.get("type") == "assistant":
+            for block in event["message"]["content"]:
+                if block.get("type") == "tool_use":
+                    calls.append({"tool": block["name"], "input": json.dumps(block["input"])})
         resolved = event.get("model")
         if (
             event.get("type") == "system"
@@ -220,7 +225,7 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
         ):
             runtime = {"resolved_model": resolved, "cli_version": event["claude_code_version"]}
     if runtime:
-        return runtime
+        return {**runtime, "calls": calls}
     raise StudyInterruptedError("Claude Code timed out before reporting model startup") from exc
 
 

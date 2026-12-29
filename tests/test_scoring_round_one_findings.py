@@ -426,6 +426,7 @@ def test_a_ref_with_a_trailing_separator_counts_as_the_document():
         (["doc::sec", "other"], "document"),
         (["doc::"], "document"),
         (["::"], "unscored"),
+        (["  "], "unscored"),
     ],
 )
 def test_the_match_level_reads_the_refs_that_scoring_reads(refs, level):
@@ -599,7 +600,11 @@ def test_the_evidence_bundle_refuses_strategies_scoring_different_question_ids(t
 
 
 def test_the_evidence_bundle_refuses_a_run_the_cap_stopped(tmp_path):
+    from kb_arena.benchmark.evidence import check_bundle
+
     problems = _problems(tmp_path, _lab_file(unscored=0, scored=3, stopped=True))
+    issues = check_bundle({"results": ["retriever_lab.json"], "citable": False}, tmp_path)
+    assert any("cost cap" in issue for issue in issues)
 
     assert "cost cap" in problems[0]
 

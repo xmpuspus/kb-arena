@@ -704,7 +704,9 @@ async def _score_trial(
                     meter.stopped = True
                     raise CostCapReachedError
                 try:
+                    started = time.perf_counter()
                     trace = await _retrieve_only(inst, q.question, cfg.top_k, corpus=corpus)
+                    elapsed_ms = (time.perf_counter() - started) * 1000
                 except Exception as exc:
                     if meter is not None and meter.stopped:
                         raise CostCapReachedError from exc
@@ -730,7 +732,7 @@ async def _score_trial(
                     judged_nonrelevant=negatives,
                 )
                 scores.append(getattr(m, field))
-                latencies.append(float(trace.latency_ms or 0.0))
+                latencies.append(elapsed_ms)
     return TrialResult(cfg=cfg, per_question_scores=scores, per_question_latency_ms=latencies)
 
 

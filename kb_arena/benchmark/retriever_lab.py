@@ -104,6 +104,8 @@ async def _retrieve_only(
                 result = await strategy.query(question_text, top_k=top_k)
             else:
                 result = await strategy.query(question_text, top_k=top_k, corpus=corpus)
+            if getattr(result, "mock", False) is True:
+                raise ValueError("The strategy returned mock data")
     except Exception as exc:
         raise RetrievalExecutionError(
             f"strategy {strategy.name!r} failed to retrieve for {question_text!r}: {exc}",

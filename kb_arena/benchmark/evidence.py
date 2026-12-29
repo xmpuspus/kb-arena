@@ -145,6 +145,10 @@ def check_bundle(bundle: dict, root: Path) -> list[str]:
             "whether the review covers the questions the run scored"
         )
     for name in bundle.get("results") or []:
+        if not bundle.get("citable"):
+            run = read_result_file(root / name)
+            if isinstance(run, LabRun) and run.stopped_by_cost_cap:
+                problems.append(f"{name} stopped at the cost cap")
         problem = _question_set_problem(bundle, root / name, name)
         if problem:
             problems.append(problem)

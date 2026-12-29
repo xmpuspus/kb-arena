@@ -76,7 +76,7 @@ def _match_expected(chunk_id: str, expected: set[str]) -> str | None:
 def source_ref_targets(refs: set[str] | list[str]) -> set[str]:
     """The references scoring reads from a question's `source_refs`."""
     # "doc::" names no section, so it asks for the document.
-    target = {ref.removesuffix("::") for ref in refs} - {""}
+    target = {ref.strip().removesuffix("::").strip() for ref in refs} - {""}
     # A document ref beside a section ref of the same document asks for that
     # section. Keeping both left recall at 0.5 when the section was found.
     return {ref for ref in target if not any(t.startswith(ref + "::") for t in target)}

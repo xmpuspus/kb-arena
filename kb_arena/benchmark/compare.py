@@ -22,6 +22,7 @@ METRIC_NAME = re.compile(r"[a-z][a-z0-9_@]{0,39}")
 # and a bootstrap on the deltas is a bootstrap on almost nothing.
 MIN_PAIRS_FOR_INFERENCE = 6
 LOWER_IS_BETTER = {"latency_ms", "cost_usd", "retrieval_latency_ms", "generation_latency_ms"}
+LOWER_IS_BETTER.update({"retrieval_cost_usd", "retrieval_tokens"})
 RECORD_METRICS = {"latency_ms", "cost_usd", "retrieval_latency_ms", "generation_latency_ms"}
 LAB_METRICS = ("recall_at_k", "precision_at_k", "hit_at_k", "mrr", "ndcg_at_k")
 
@@ -204,7 +205,10 @@ def _lab_scores(data: object, path: Path, strategy: str, metric: str) -> dict[st
         raise ValueError(f"{path} is not a retriever-lab file")
     if not METRIC_NAME.fullmatch(metric):
         raise ValueError(f"invalid metric name {metric!r}")
-    multiple = len({r.get("corpus") for r in rows if isinstance(r, dict)}) > 1
+    corpora = [r.get("corpus") for r in rows if isinstance(r, dict)]
+    if any(c is not None and not isinstance(c, str) for c in corpora):
+        raise ValueError("Invalid corpus in lab result")
+    multiple = len(set(corpora)) > 1
     scores: dict[str, float] = {}
     for row in rows:
         if (
