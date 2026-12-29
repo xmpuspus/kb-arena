@@ -55,6 +55,8 @@ type QuestionRow = QuestionResultRow | QuestionErrorRow;
 
 type RunData = {
   run_id: string;
+  status?: string;
+  stopped_by_cost_cap?: boolean;
   timestamp: string;
   top_k: number;
   corpora: Record<string, Record<string, StrategySummary>>;
@@ -372,6 +374,13 @@ export default function RetrieverLabPage() {
       {(loading || listPending) && (
         <div style={{ color: "var(--muted)" }}>
           {listPending ? "Reading the run list..." : "Loading..."}
+        </div>
+      )}
+
+      {!loading && data && (data.stopped_by_cost_cap || data.status === "incomplete") && (
+        <div role="alert" className="rounded-lg border border-amber-500 px-4 py-3 text-sm">
+          <strong>{data.stopped_by_cost_cap ? "Run stopped at the cost cap." : "Run incomplete."}</strong>{" "}
+          These scores cover only the questions processed before the run stopped.
         </div>
       )}
 
