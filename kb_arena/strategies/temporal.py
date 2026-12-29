@@ -234,6 +234,7 @@ class TemporalStrategy(Strategy):
             query=question,
             context=context,
             system_prompt=SYSTEM_PROMPT,
+            purpose="answer",
         )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 

@@ -218,6 +218,7 @@ class QnAPairStrategy(Strategy):
                 query=question,
                 context=context,
                 system_prompt=ANSWER_PROMPT,
+                purpose="answer",
                 max_tokens=500,
             )
             gen_ms = (time.perf_counter() - gen_start) * 1000

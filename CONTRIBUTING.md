@@ -109,6 +109,9 @@ Then:
 5. Explain the architecture, dependencies, expected advantage, and fair baseline.
 6. Include a run that can disprove the advantage.
 
+Pass `purpose="retrieval"` on a model call that chooses what to retrieve, because Retriever Lab
+and `optimize` skip every unmarked `generate()`, `classify()` and `extract()` call.
+
 External plugins can use `--strategy-module package.module`. A plugin module must export exactly one
 `Strategy` subclass.
 

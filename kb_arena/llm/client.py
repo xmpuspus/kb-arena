@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import random
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from dataclasses import dataclass
+from typing import Literal
 
 from kb_arena.settings import settings
 
@@ -87,6 +89,70 @@ class LLMResponse:
     @property
     def total_tokens(self) -> int:
         return self.input_tokens + self.output_tokens
+
+
+_retrieval_usage: ContextVar[LLMResponse | None] = ContextVar(
+    "kb_arena_retrieval_usage", default=None
+)
+
+
+class CostCapReachedError(RuntimeError):
+    """A model call was blocked because the run reached its cost cap."""
+
+
+@dataclass
+class CostMeter:
+    """Track retrieval spend across the run. A zero cap leaves it uncapped."""
+
+    cap: float
+    spent: float = 0.0
+    stopped: bool = False
+
+    @property
+    def full(self) -> bool:
+        return self.cap > 0 and (
+            self.spent >= self.cap or math.isclose(self.spent, self.cap, rel_tol=1e-12)
+        )
+
+
+_cost_meter: ContextVar[CostMeter | None] = ContextVar("kb_arena_cost_meter", default=None)
+
+
+def _guard_retrieval_call() -> None:
+    meter = _cost_meter.get()
+    if meter is not None and meter.full:
+        meter.stopped = True
+        raise CostCapReachedError("The run reached its retrieval cost cap")
+
+
+def _charge_retrieval(cost_usd: float) -> None:
+    meter = _cost_meter.get()
+    if meter is not None:
+        meter.spent += cost_usd
+
+
+def _record_retrieval_usage(response: LLMResponse) -> LLMResponse:
+    usage = _retrieval_usage.get()
+    if usage is not None:
+        usage.input_tokens += response.input_tokens
+        usage.output_tokens += response.output_tokens
+        usage.cost_usd += response.cost_usd
+    _charge_retrieval(response.cost_usd)
+    return response
+
+
+def is_retrieval_only() -> bool:
+    """True inside a Retriever Lab or optimize run, where no answer is generated."""
+    return _retrieval_only_mode.get()
+
+
+def _skip_model_call(purpose: Literal["retrieval", "answer"]) -> bool:
+    if purpose == "retrieval":
+        _guard_retrieval_call()
+        return False
+    if purpose == "answer":
+        return is_retrieval_only()
+    raise ValueError("Model call purpose must be 'retrieval' or 'answer'")
 
 
 _RETRYABLE_HTTP_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
@@ -213,10 +279,12 @@ class LLMClient:
         system_prompt: str,
         allowed_values: list[str] | None = None,
         history: list[dict] | None = None,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> str:
         """Cheap classification call. Fast model, ~20 tokens, <50ms."""
-        if _retrieval_only_mode.get():
+        if _skip_model_call(purpose):
             return ""
         user_content = query
         if history:
@@ -225,9 +293,16 @@ class LLMClient:
             user_content = f"Conversation:\n{ctx}\n\nCurrent query: {query}"
 
         resp = await self._call("fast", system_prompt, user_content, max_tokens=100, **kwargs)
+        if purpose == "retrieval":
+            _record_retrieval_usage(resp)
         result = resp.text.strip().lower()
 
         if allowed_values:
+            if purpose == "retrieval" and is_retrieval_only():
+                for value in allowed_values:
+                    if result == value.lower():
+                        return value
+                raise ValueError("Model response did not match an allowed retrieval class")
             for v in allowed_values:
                 if v.lower() in result:
                     return v
@@ -240,24 +315,30 @@ class LLMClient:
         query: str,
         context: str,
         system_prompt: str,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
-        """Full generation call. Generate model."""
-        if _retrieval_only_mode.get():
+        """Generate text; Retriever Lab requires explicit retrieval-purpose calls."""
+        if _skip_model_call(purpose):
             return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
         user_content = f"Context:\n{context}\n\nQuery: {query}" if context else query
-        return await self._call("generate", system_prompt, user_content, **kwargs)
+        response = await self._call("generate", system_prompt, user_content, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def extract(
         self,
         text: str,
         system_prompt: str,
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
         """Entity/relationship extraction. Generate model, structured output."""
-        if _retrieval_only_mode.get():
+        if _skip_model_call(purpose):
             return LLMResponse(text="", input_tokens=0, output_tokens=0, cost_usd=0.0)
-        return await self._call("generate", system_prompt, text, **kwargs)
+        response = await self._call("generate", system_prompt, text, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def judge(
         self,
@@ -265,6 +346,8 @@ class LLMClient:
         reference: str,
         system_prompt: str,
         question: str = "",
+        *,
+        purpose: Literal["retrieval", "answer"] = "answer",
         **kwargs,
     ) -> LLMResponse:
         """LLM-as-judge evaluation. Uses judge model to avoid same-model bias.
@@ -272,13 +355,16 @@ class LLMClient:
         The judge scores whether the candidate answers the question, so the question
         goes first. Without it the judge can only measure similarity to the reference.
         """
+        if _skip_model_call(purpose):
+            return LLMResponse(text="")
         parts = []
         if question:
             parts.append(JUDGE_USER_TEMPLATE["question"].format(question=question))
         parts.append(JUDGE_USER_TEMPLATE["reference"].format(reference=reference))
         parts.append(JUDGE_USER_TEMPLATE["candidate"].format(answer=answer))
         user_content = "\n\n".join(parts)
-        return await self._call("judge", system_prompt, user_content, max_tokens=400, **kwargs)
+        response = await self._call("judge", system_prompt, user_content, max_tokens=400, **kwargs)
+        return _record_retrieval_usage(response) if purpose == "retrieval" else response
 
     async def _call(
         self,
@@ -292,6 +378,8 @@ class LLMClient:
         attempts = max(1, settings.llm_max_attempts)
         last_exc: BaseException = RuntimeError("LLM call failed before any attempt")
         for attempt in range(attempts):
+            if attempt and _retrieval_usage.get() is not None:
+                _guard_retrieval_call()
             try:
                 return await asyncio.wait_for(
                     self._call_once(model_key, system, user, max_tokens, **kwargs),
@@ -333,12 +421,17 @@ class LLMClient:
             max_tokens=max_tokens,
             temperature=temperature,
         )
-        cost = _compute_cost(
-            model,
-            resp.input_tokens,
-            resp.output_tokens,
-            resp.cache_creation_tokens,
-            resp.cache_read_tokens,
+        # A local model has no price, and an unlisted name would take Sonnet's.
+        cost = (
+            0.0
+            if provider_name == "ollama"
+            else _compute_cost(
+                model,
+                resp.input_tokens,
+                resp.output_tokens,
+                resp.cache_creation_tokens,
+                resp.cache_read_tokens,
+            )
         )
         return LLMResponse(
             text=resp.text,
@@ -357,8 +450,13 @@ class LLMClient:
         include_usage: bool = False,
         **kwargs,
     ) -> AsyncIterator[str | LLMResponse]:
-        """Stream text deltas and optionally a final per-call usage marker."""
+        """Stream answer deltas and optionally a final per-call usage marker."""
         from kb_arena.llm.providers import ProviderResponse
+
+        if is_retrieval_only():
+            if include_usage:
+                yield LLMResponse(text="")
+            return
 
         model = self._models["generate"]
         user_content = f"Context:\n{context}\n\nQuery: {query}" if context else query
@@ -423,12 +521,16 @@ class LLMClient:
         if raw is None:
             raw = getattr(self._provider, "last_stream_response", None)
         if raw is not None:
-            cost = _compute_cost(
-                model,
-                raw.input_tokens,
-                raw.output_tokens,
-                raw.cache_creation_tokens,
-                raw.cache_read_tokens,
+            cost = (
+                0.0
+                if self._provider_name == "ollama"
+                else _compute_cost(
+                    model,
+                    raw.input_tokens,
+                    raw.output_tokens,
+                    raw.cache_creation_tokens,
+                    raw.cache_read_tokens,
+                )
             )
             self._last_stream_usage = LLMResponse(
                 text="",

@@ -60,6 +60,14 @@ datasets/*/raw/*.json
 datasets/*/raw/*.txt
 !datasets/*/raw/.gitkeep
 !datasets/nist-800-171-r3/raw/nist-sp-800-171r3.html
+# `kb-arena datasets --name ...` fetches these two into the folder you choose.
+datasets/wixqa/
+datasets/techqa/
+datasets/.wixqa-*/
+datasets/.techqa-*/
+studies/*/results/
+studies/*/work/
+tmp/
 
 # Processed data (generated, not committed)
 datasets/*/processed/*.jsonl

@@ -94,11 +94,12 @@ def test_identical_scores_give_no_difference():
     assert (result["wins"], result["ties"], result["losses"]) == (0, 2, 0)
 
 
-def test_lower_is_better_flips_the_win_count():
+@pytest.mark.parametrize("metric", ["latency_ms", "retrieval_cost_usd", "retrieval_tokens"])
+def test_lower_is_better_flips_the_win_count(metric):
     a = {"q1": 100.0, "q2": 200.0}
     b = {"q1": 50.0, "q2": 250.0}
 
-    result = cmp.paired_compare(a, b, metric="latency_ms", label_a="x", label_b="y")
+    result = cmp.paired_compare(a, b, metric=metric, label_a="x", label_b="y")
 
     assert result["lower_is_better"] is True
     assert (result["wins"], result["losses"]) == (1, 1)
@@ -286,6 +287,65 @@ def test_compare_lab_pairs_two_strategies_inside_one_run(tmp_path):
     assert result["unpaired_b"] == 0  # the error row carried no metric, so it never paired
     assert result["meta"]["comparable"] is True
     assert result["meta"]["file"] == "retriever_lab.json"
+
+
+def test_lab_pairs_within_corpus_and_flags_shared_execution_errors(tmp_path):
+    path = tmp_path / "retriever_lab.json"
+    rows = [
+        {"corpus": corpus, "strategy": s, "question_id": "q", "ndcg_at_k": score}
+        for s in ("a", "b")
+        for corpus, score in (("wix", 0.8), ("ibm", 0.4))
+    ]
+    path.write_text(json.dumps({"questions": rows}))
+    result = cmp.compare_lab(path, "a", "b")
+    assert result["n_paired"] == 2
+    assert result["mean_a"] == pytest.approx(0.6)
+    assert result["meta"]["comparable"]
+    for s in ("a", "b"):
+        rows.append(
+            {
+                "corpus": "ibm",
+                "strategy": s,
+                "question_id": "q2",
+                "execution_error": {"type": "ValueError"},
+            }
+        )
+    path.write_text(json.dumps({"status": "complete", "questions": rows}))
+    result = cmp.compare_lab(path, "a", "b")
+    assert result["n_paired"] == 2
+    assert not result["meta"]["comparable"]
+
+
+def test_compare_cli_warns_when_both_strategies_scored_the_same_rows_before_cap(tmp_path):
+    from typer.testing import CliRunner
+
+    from kb_arena.cli import app
+
+    path = tmp_path / "retriever_lab.json"
+    path.write_text(
+        json.dumps(
+            {
+                "status": "incomplete",
+                "stopped_by_cost_cap": True,
+                "questions": [
+                    {"strategy": "bm25", "question_id": "q1", "ndcg_at_k": 0.5},
+                    {"strategy": "hyde", "question_id": "q1", "ndcg_at_k": 0.8},
+                    {"strategy": "bm25", "question_id": "q2", "match_level": "unscored"},
+                ],
+            }
+        )
+    )
+
+    result = CliRunner().invoke(
+        app, ["compare", "--lab", str(path), "--a", "bm25", "--b", "hyde", "--metric", "ndcg_at_k"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Not a clean comparison" in result.output
+    assert "cost cap" in result.output
+    artifact = json.loads((tmp_path / "compare_lab_bm25_vs_hyde_ndcg_at_k.json").read_text())
+    assert artifact["meta"]["comparable"] is False
+    assert artifact["effect_size_d"] is None
 
 
 def test_the_api_route_validates_ids_and_finds_files(tmp_path, monkeypatch):

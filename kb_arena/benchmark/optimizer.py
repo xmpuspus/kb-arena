@@ -2,8 +2,8 @@
 
 `kb-arena optimize` sweeps chunk size, top-k, embedding provider and reranker
 backend per strategy, scores each configuration on a retrieval IR metric
-(retrieval-only, ~10x cheaper than the answer benchmark), and reports the tuned
-optimum and its delta versus the current defaults.
+(retrieval-only, with no answer generation), and reports the tuned optimum and its
+delta versus the current defaults.
 
 This module is split into a pure search-space core (fully unit-tested, no I/O)
 and an async orchestrator (`run_optimize`) that applies per-trial overrides,
@@ -670,15 +670,20 @@ async def _score_trial(
 ) -> TrialResult:
     """Per-question scores + latencies for one (strategy, config) trial.
 
-    Retrieval-only (LLM generation stubbed) so a full sweep stays ~10x cheaper
-    than the answer benchmark. Rebuilds the index only when the trial's
+    Retrieval-only: no answer is generated, but a model call that chooses what to
+    retrieve runs and costs money. Rebuilds the index only when the trial's
     rebuild dims differ from the baseline (the persistent-index config).
     Returns a TrialResult carrying every per-question score so the summarizer
     can compute CIs, paired significance, and win-rate.
     """
-    from kb_arena.benchmark.retriever_lab import _PatchLLMClient, _retrieve_only
+    from kb_arena.benchmark.retriever_lab import (
+        _PatchLLMClient,
+        _retrieve_only,
+    )
+    from kb_arena.llm.client import CostCapReachedError, _cost_meter
     from kb_arena.strategies import get_strategy
 
+    meter = _cost_meter.get()
     rebuild = needs_rebuild(cfg, baseline)
     field = _METRIC_FIELDS.get(metric, "mean_ndcg_at_k").replace("mean_", "")
 
@@ -695,13 +700,22 @@ async def _score_trial(
             scores: list[float] = []
             latencies: list[float] = []
             for q in questions:
+                if meter is not None and meter.full:
+                    meter.stopped = True
+                    raise CostCapReachedError
                 try:
+                    started = time.perf_counter()
                     trace = await _retrieve_only(inst, q.question, cfg.top_k, corpus=corpus)
+                    elapsed_ms = (time.perf_counter() - started) * 1000
                 except Exception as exc:
+                    if meter is not None and meter.stopped:
+                        raise CostCapReachedError from exc
                     raise OptimizationTrialError(
                         f"retrieval failed for strategy {strategy!r}, config {cfg}, "
                         f"question {getattr(q, 'id', '<unknown>')!r}: {exc}"
                     ) from exc
+                if meter is not None and meter.stopped:
+                    raise CostCapReachedError
                 # The lab reads the graded file, so this path must too, or a
                 # sweep ranks configs on binary relevance and a proxy bpref
                 # while the report beside it uses the judge's own grades.
@@ -718,7 +732,7 @@ async def _score_trial(
                     judged_nonrelevant=negatives,
                 )
                 scores.append(getattr(m, field))
-                latencies.append(float(trace.latency_ms or 0.0))
+                latencies.append(elapsed_ms)
     return TrialResult(cfg=cfg, per_question_scores=scores, per_question_latency_ms=latencies)
 
 
@@ -874,6 +888,21 @@ async def run_optimize(
         )
         return 1
 
+    from kb_arena.benchmark.retriever_lab import _match_level
+    from kb_arena.llm.client import CostCapReachedError, CostMeter, _cost_meter
+
+    selected_count = len(questions)
+    questions = [q for q in questions if _match_level(q) != "unscored"]
+    if not questions:
+        console.print(
+            f"[red]Cannot score {corpus}. The selected questions have no ground truth.[/red]"
+        )
+        return 1
+    if len(questions) < selected_count:
+        console.print(
+            f"[dim]Skipping {selected_count - len(questions)} questions without ground truth.[/dim]"
+        )
+
     run_id = uuid4().hex[:8]
     if touches_holdout(questions):
         record_holdout_use(
@@ -883,6 +912,13 @@ async def run_optimize(
             run_id=run_id,
             strategies=list(strategies),
         )
+    meter = CostMeter(cap=settings.benchmark_cost_cap_usd)
+    out = Path(out_dir) if out_dir else Path(settings.results_path) / f"run_{run_id}"
+
+    def print_cost() -> None:
+        if meter.spent > 0:
+            console.print(f"Retrieval cost: ${meter.spent:.4f}")
+
     results: dict[str, OptimizeResult] = {}
     for s in strategies:
         try:
@@ -903,12 +939,34 @@ async def run_optimize(
         base = baseline_config(s)
         for cfg in trials:
             start = time.perf_counter()
+            meter_token = _cost_meter.set(meter)
             try:
                 tr = await _score_trial(s, cfg, documents, questions, metric, base, corpus=corpus)
+            except CostCapReachedError:
+                # A half-finished sweep compares nothing, so the file holds no pick.
+                out.mkdir(parents=True, exist_ok=True)
+                stopped = {
+                    "run_id": run_id,
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "corpus": corpus,
+                    "stopped_by_cost_cap": True,
+                    "retrieval_cost_usd": meter.spent,
+                    "strategies": {},
+                }
+                atomic_write_text(out / "optimize.json", json.dumps(stopped, indent=2))
+                print_cost()
+                console.print(
+                    f"[red]Stopped by the cost cap of ${meter.cap:.2f}. No recommendation. "
+                    "Raise KB_ARENA_BENCHMARK_COST_CAP_USD, or set it to 0 for no cap.[/red]"
+                )
+                return 1
             except Exception as exc:
                 console.print(f"[red]Optimization aborted[/red] {exc}")
                 console.print("[red]No recommendation report was written.[/red]")
+                print_cost()
                 return 1
+            finally:
+                _cost_meter.reset(meter_token)
             trial_results.append(tr)
             console.print(
                 f"[dim]{s} {cfg.model_dump(exclude={'strategy'})} "
@@ -921,9 +979,10 @@ async def run_optimize(
     pareto_optimal_strategies(list(results.values()))  # marks pareto_optimal in-place
     family_size = apply_run_wide_holm(results, split=effective_split)
 
-    out = Path(out_dir) if out_dir else Path(settings.results_path) / f"run_{run_id}"
     out.mkdir(parents=True, exist_ok=True)
     report = {
+        "stopped_by_cost_cap": False,
+        "retrieval_cost_usd": meter.spent,
         "run_id": run_id,
         "timestamp": datetime.now(UTC).isoformat(),
         "corpus": corpus,
@@ -978,5 +1037,6 @@ async def run_optimize(
         "[dim][Pareto] = Pareto-optimal on (score, score/ms). "
         "Significance: green delta = Holm-adjusted p<0.05 + positive lift.[/dim]"
     )
+    print_cost()
     console.print(f"[green]Report: {out / 'optimize.json'}[/green]")
     return 0

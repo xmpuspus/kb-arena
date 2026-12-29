@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -178,12 +179,17 @@ def test_crag_refuses_to_fetch_and_says_what_to_do_instead():
 def test_no_adapter_data_is_committed():
     """A dataset large enough to be worth adapting is too large to commit."""
     root = Path(__file__).resolve().parents[2]
-    for adapter_name in ADAPTERS:
-        bundled = root / "datasets" / adapter_name
-        assert not bundled.exists(), (
-            f"datasets/{adapter_name} is committed. An adapter fetches its data; it "
-            "does not ship it."
-        )
+    if not (root / ".git").exists():
+        pytest.skip("not a git checkout, so nothing here is committed")
+    # A user can fetch a set into the checkout. Only a tracked file is a problem.
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", *(f"datasets/{name}" for name in ADAPTERS)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert not tracked, f"An adapter fetches its data and does not ship it. Tracked: {tracked[:5]}"
 
 
 def test_every_adapter_emits_a_manifest_the_model_accepts():

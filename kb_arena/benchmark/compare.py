@@ -22,6 +22,7 @@ METRIC_NAME = re.compile(r"[a-z][a-z0-9_@]{0,39}")
 # and a bootstrap on the deltas is a bootstrap on almost nothing.
 MIN_PAIRS_FOR_INFERENCE = 6
 LOWER_IS_BETTER = {"latency_ms", "cost_usd", "retrieval_latency_ms", "generation_latency_ms"}
+LOWER_IS_BETTER.update({"retrieval_cost_usd", "retrieval_tokens"})
 RECORD_METRICS = {"latency_ms", "cost_usd", "retrieval_latency_ms", "generation_latency_ms"}
 LAB_METRICS = ("recall_at_k", "precision_at_k", "hit_at_k", "mrr", "ndcg_at_k")
 
@@ -195,15 +196,26 @@ def compare_result_files(path_a: Path, path_b: Path, metric: str = "accuracy") -
 
 def lab_scores(path: Path, strategy: str, metric: str) -> dict[str, float]:
     """Per-question values of one IR metric for one strategy in a retriever-lab file."""
-    data = json.loads(Path(path).read_text())
+    return _lab_scores(json.loads(Path(path).read_text()), path, strategy, metric)
+
+
+def _lab_scores(data: object, path: Path, strategy: str, metric: str) -> dict[str, float]:
     rows = data.get("questions") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ValueError(f"{path} is not a retriever-lab file")
     if not METRIC_NAME.fullmatch(metric):
         raise ValueError(f"invalid metric name {metric!r}")
+    corpora = [r.get("corpus") for r in rows if isinstance(r, dict)]
+    if any(c is not None and not isinstance(c, str) for c in corpora):
+        raise ValueError("Invalid corpus in lab result")
+    multiple = len(set(corpora)) > 1
     scores: dict[str, float] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("strategy") != strategy:
+        if (
+            not isinstance(row, dict)
+            or row.get("strategy") != strategy
+            or row.get("execution_error")
+        ):
             continue
         question_id = row.get("question_id")
         if not isinstance(question_id, str) or not question_id:
@@ -215,17 +227,31 @@ def lab_scores(path: Path, strategy: str, metric: str) -> dict[str, float]:
             or not math.isfinite(value)
         ):
             continue
-        scores[question_id] = float(value)
+        key = json.dumps([row.get("corpus"), question_id]) if multiple else question_id
+        if key in scores:
+            raise ValueError(f"Duplicate score for {strategy!r}, question {key!r}")
+        scores[key] = float(value)
     return scores
 
 
 def compare_lab(path: Path, a: str, b: str, metric: str = "ndcg_at_k") -> dict:
     """Two strategies inside one retriever-lab run, paired by question id."""
-    scores_a, scores_b = lab_scores(path, a, metric), lab_scores(path, b, metric)
+    data = json.loads(Path(path).read_text())
+    scores_a = _lab_scores(data, path, a, metric)
+    scores_b = _lab_scores(data, path, b, metric)
     if not scores_a or not scores_b:
         raise ValueError(f"no rows for {a!r} and {b!r} with metric {metric!r} in {path}")
     result = paired_compare(scores_a, scores_b, metric=metric, label_a=a, label_b=b)
     reasons: list[str] = []
+    if data.get("stopped_by_cost_cap") is True:
+        reasons.append("the Retriever Lab run stopped at the cost cap")
+    elif data.get("status") in ("incomplete", "failed"):
+        reasons.append("the Retriever Lab run is incomplete")
+    if any(
+        isinstance(row, dict) and row.get("strategy") in (a, b) and row.get("execution_error")
+        for row in data["questions"]
+    ):
+        reasons.append("the selected strategies have retrieval errors")
     if result["unpaired_a"] or result["unpaired_b"]:
         reasons.append(
             f"{result['unpaired_a']} questions only in {a}, {result['unpaired_b']} only in {b}, "

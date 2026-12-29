@@ -21,7 +21,7 @@ no provider key.
 | `metric` | yes | | Metric name from `retriever_lab.json` to compare, for example `mean_recall_at_k`. |
 | `baseline-path` | yes | | Path to the stored baseline JSON, relative to your checkout. |
 | `threshold` | yes | | Maximum allowed drop in the metric before the gate fails. |
-| `kb-arena-version` | no | `"0.11.0"` | Pinned kb-arena version to install from PyPI. |
+| `kb-arena-version` | no | `"0.12.0"` | Pinned kb-arena version to install from PyPI. |
 | `install-from` | no | `"pypi"` | Install kb-arena from `pypi` (the pinned version) or from your `checkout`. |
 
 Use `install-from: checkout` to gate a pull request on its own retrieval
@@ -177,21 +177,27 @@ but the action warns that input identity was not checked. A baseline
 carrying an `input_identity` object is always checked. Set
 `require-input-identity: "true"` to refuse historical baselines entirely.
 
-1. Use a known-good checkout that can emit the processed corpus fingerprint
-   (`install-from: checkout` until a released package includes this field).
+1. Use a known-good version that writes the corpus and question ID fingerprints.
+   Set `install-from: checkout` if your installed version lacks these fields.
 2. Ingest the same input snapshot, build the indexes, and run Retriever Lab
    with the exact corpus, question split, strategy set and k you want to
-   protect. Require zero execution errors and every question scored for
-   each selected strategy.
+   protect. Each strategy needs zero execution errors and one row per question.
+   Questions without ground truth can be unscored.
+
 3. From that one run, copy the strategy metric values into `strategies`, and
    copy these fields from `manifests[corpus]` into `input_identity`:
    `question_split`, `question_count`, `top_k`,
-   `question_set_fingerprint`, `qrels_fingerprint`,
-   `corpus_input_fingerprint`, and `chunk`. A missing qrels or source
-   fingerprint is not evidence of comparability.
+   `question_set_fingerprint`, `question_ids_fingerprint`,
+   `scored_question_ids_fingerprint`, `qrels_fingerprint`,
+   `corpus_input_fingerprint`, and `chunk`.
+
 4. Review the baseline change independently of any retrieval change, then
    enable `require-input-identity`. When the corpus or judgments intentionally
    change, record a new baseline rather than editing the hashes on old scores.
+
+A dataset with inline labels can have a null `qrels_fingerprint`. Include the
+key in the baseline. If an older `input_identity` lacks the two question ID
+fingerprints, record a new baseline before using the current action.
 
 The source hash is over the processed JSONL snapshot, not a claim about the
 state of a separately hosted index. For this action the selected strategies

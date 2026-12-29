@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -261,7 +262,7 @@ def _reviewed_corpus(tmp_path, monkeypatch, name="split-demo"):
                 "review_status": "human-reviewed",
                 "reviewed_by": "Xavier Puspus",
                 "question": f"Question {i}?",
-                "ground_truth": {"answer": f"Answer {i}."},
+                "ground_truth": {"answer": f"Answer {i}.", "source_refs": ["doc::sec"]},
             }
         )
     questions = tmp_path / "datasets" / name / "questions"
@@ -291,9 +292,8 @@ def _rows(corpus: str, strategy: str, scored: int, errors: int = 0) -> list[dict
     return rows
 
 
-def test_a_split_filtered_run_stays_citable_because_its_manifest_names_the_split(
-    tmp_path, monkeypatch
-):
+@pytest.mark.parametrize("wrong_ids", [False, True])
+def test_a_split_filtered_run_must_cover_its_reviewed_questions(tmp_path, monkeypatch, wrong_ids):
     """`--split holdout` scores a subset on purpose, and its manifest says so.
 
     So the review runs over that same split, and the two fingerprints agree.
@@ -302,14 +302,19 @@ def test_a_split_filtered_run_stays_citable_because_its_manifest_names_the_split
     from kb_arena.benchmark.questions import load_questions
 
     corpus = _reviewed_corpus(tmp_path, monkeypatch)
-    holdout = question_set_fingerprint(load_questions(corpus, split="holdout"))
+    questions = load_questions(corpus, split="holdout")
+    holdout = question_set_fingerprint(questions)
+    rows = _rows(corpus, "bm25", 2)
+    if not wrong_ids:
+        for row, question in zip(rows, questions, strict=True):
+            row["question_id"] = question.id
     run = tmp_path / "results" / "run_h"
     run.mkdir(parents=True)
     (run / "retriever_lab.json").write_text(
         json.dumps(
             {
                 "corpora": {corpus: {"bm25": {"questions": 2, "execution_errors": 0}}},
-                "questions": _rows(corpus, "bm25", 2),
+                "questions": rows,
                 "manifests": {
                     corpus: {
                         "question_set_fingerprint": holdout,
@@ -328,10 +333,14 @@ def test_a_split_filtered_run_stays_citable_because_its_manifest_names_the_split
         "question_set_fingerprint": holdout,
         "review_question_set": holdout,
         "review_split": "holdout",
-        "review": review_summary(load_questions(corpus, split="holdout")),
+        "review": review_summary(questions),
     }
 
-    assert check_bundle(bundle, tmp_path) == []
+    problems = check_bundle(bundle, tmp_path)
+    if wrong_ids:
+        assert len(problems) == 1 and "outside the reviewed sample" in problems[0], problems
+    else:
+        assert problems == []
 
 
 def test_a_run_whose_every_query_failed_is_not_citable(tmp_path, monkeypatch):
@@ -573,7 +582,7 @@ def test_writing_a_bundle_refuses_what_checking_it_would_reject(tmp_path, monkey
     (results / "retriever_lab.json").write_text(json.dumps(data))
 
     result = subprocess.run(
-        ["python3", "-m", "kb_arena.cli", "evidence"]
+        [sys.executable, "-m", "kb_arena.cli", "evidence"]
         + ["--corpus", "aws-compute", "--run-id", "stale"],
         capture_output=True,
         text=True,

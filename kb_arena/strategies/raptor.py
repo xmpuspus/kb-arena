@@ -151,6 +151,7 @@ class RaptorStrategy(Strategy):
             query="Synthesize these passages into a single summary.",
             context=joined,
             system_prompt=_SUMMARIZE_SYSTEM,
+            purpose="retrieval",
             max_tokens=512,
         )
         return resp.text.strip()
@@ -368,6 +369,7 @@ class RaptorStrategy(Strategy):
             query=question,
             context=context,
             system_prompt=SYSTEM_PROMPT,
+            purpose="answer",
         )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 

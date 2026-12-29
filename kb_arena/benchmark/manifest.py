@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,11 @@ def question_set_fingerprint(questions) -> str:
     """Stable across file order and process runs. Changes when any field of a question changes."""
     rows = sorted((_question_record(q) for q in questions), key=lambda r: str(r.get("id")))
     return _digest(rows)
+
+
+def question_ids_fingerprint(ids: Iterable[str]) -> str:
+    """Identify a question sample using the IDs recorded in the result rows."""
+    return hashlib.sha256(json.dumps(sorted(ids)).encode()).hexdigest()
 
 
 def qrels_fingerprint(corpus: str) -> str | None:
@@ -122,6 +129,34 @@ def generation_identity() -> dict[str, str]:
     return {"provider": provider, "model": model}
 
 
+def retrieval_identity() -> dict[str, Any]:
+    """Record retrieval settings that can change the ranking between runs."""
+    provider = settings.llm_provider
+    routing_model = {
+        "anthropic": settings.fast_model,
+        "openai": settings.openai_fast_model,
+        "ollama": settings.ollama_fast_model,
+    }.get(provider, "")
+    return {
+        "hybrid_router": {"provider": provider, "model": routing_model},
+        "multi_query_n": settings.multi_query_n,
+        "sqr_fanout": settings.sqr_fanout,
+        "sqr_n_qubits": settings.sqr_n_qubits,
+        "sqr_shots": settings.sqr_shots,
+        "late_interaction_fanout": settings.late_interaction_fanout,
+        "late_interaction_model": settings.late_interaction_model,
+        "splade_model": settings.splade_model,
+        "splade_top_terms": settings.splade_top_terms,
+        "reranker_backend": settings.reranker_backend,
+        "reranker_model": settings.reranker_model,
+        "qiss": {
+            "fanout": max(settings.qiss_fanout, 1),
+            "decompose": settings.qiss_decompose,
+            "max_subqueries": settings.qiss_max_subqueries if settings.qiss_decompose else None,
+        },
+    }
+
+
 def embedding_identity() -> dict[str, str]:
     provider = settings.embedding_provider
     model = {
@@ -160,14 +195,17 @@ def git_sha() -> str | None:
     try:
         dirty = subprocess.run(
             ["git", "status", "--porcelain", "--untracked-files=no"],
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
             capture_output=True,
             text=True,
             timeout=2,
             cwd=Path(__file__).resolve().parents[2],
         )
     except (OSError, subprocess.SubprocessError):
-        return sha
-    if dirty.returncode == 0 and dirty.stdout.strip():
+        return None
+    if dirty.returncode != 0:
+        return None
+    if dirty.stdout.strip():
         # Two different working trees on one commit are two different builds,
         # so a bare "-dirty" would call them repeats of each other. The digest
         # of the uncommitted diff tells them apart.
@@ -206,7 +244,12 @@ CORE_FIELDS = (
 
 
 def core_of(manifest: dict) -> dict:
-    return {field: manifest.get(field) for field in CORE_FIELDS}
+    core = {field: manifest.get(field) for field in CORE_FIELDS}
+    # Preserve the digest of older results. Their unknown retrieval setup is
+    # kept separate from runs that record these settings.
+    if "retrieval" in manifest:
+        core["retrieval"] = manifest["retrieval"]
+    return core
 
 
 def build_manifest(
@@ -226,6 +269,7 @@ def build_manifest(
         "question_set_fingerprint": question_set_fingerprint(questions),
         "qrels_fingerprint": qrels_fingerprint(corpus),
         "generation": generation_identity(),
+        "retrieval": retrieval_identity(),
         # RAGAS adds judge calls and changes the recorded scores and cost.
         "scoring": {
             "reference_free": reference_free,

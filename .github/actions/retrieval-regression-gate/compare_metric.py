@@ -10,6 +10,7 @@ it was not recorded for.
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import math
 import os
@@ -51,6 +52,8 @@ INPUT_FIELDS = (
     "question_count",
     "top_k",
     "question_set_fingerprint",
+    "question_ids_fingerprint",
+    "scored_question_ids_fingerprint",
     "qrels_fingerprint",
     "corpus_input_fingerprint",
     "chunk",
@@ -58,6 +61,8 @@ INPUT_FIELDS = (
 
 
 def _valid_identity_value(field: str, value: object) -> bool:
+    if field == "qrels_fingerprint" and value is None:
+        return True
     if field in ("question_count", "top_k"):
         return type(value) is int and value > 0
     if field == "chunk":
@@ -72,11 +77,11 @@ def _valid_identity_value(field: str, value: object) -> bool:
         return False
     if field == "question_split":
         return bool(value.strip())
-    length = 64 if field == "corpus_input_fingerprint" else 12
+    length = 64 if field == "corpus_input_fingerprint" or field.endswith("_ids_fingerprint") else 12
     return re.fullmatch(rf"[0-9a-f]{{{length}}}", value) is not None
 
 
-def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) -> int | None:
+def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) -> dict | None:
     required = os.environ.get("REQUIRE_INPUT_IDENTITY", "false")
     if required not in ("true", "false"):
         sys.exit("REQUIRE_INPUT_IDENTITY must be true or false")
@@ -93,6 +98,8 @@ def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) ->
     if not isinstance(manifest, dict):
         sys.exit("Fresh run does not carry a corpus manifest with input identity")
     for field in INPUT_FIELDS:
+        if field not in identity or field not in manifest:
+            sys.exit(f"Missing or invalid comparison input: {field}")
         old, new = identity.get(field), manifest.get(field)
         if not _valid_identity_value(field, old) or not _valid_identity_value(field, new):
             sys.exit(f"Missing or invalid comparison input: {field}")
@@ -100,7 +107,51 @@ def _check_input_identity(baseline: dict, run: dict, corpus: str, top_k: int) ->
             sys.exit(f"Incomparable run: {field} differs from the baseline")
     if identity["top_k"] != top_k:
         sys.exit("Baseline input_identity.top_k does not match the gate")
-    return identity["question_count"]
+    return identity
+
+
+def _question_ids_fingerprint(ids: set[str]) -> str:
+    # Same encoding as kb_arena.benchmark.manifest.question_ids_fingerprint,
+    # with no dependency on the installed package version.
+    return hashlib.sha256(json.dumps(sorted(ids)).encode()).hexdigest()
+
+
+def _covers_questions(run: dict, corpus: str, strategy: str, count: int, identity: dict) -> bool:
+    """Verify all row IDs and the subset used to calculate the strategy's scores."""
+    rows = run.get("questions")
+    if not isinstance(rows, list) or count < 1:
+        return False
+    seen: set[str] = set()
+    scored: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or (row.get("corpus"), row.get("strategy")) != (
+            corpus,
+            strategy,
+        ):
+            continue
+        qid = row.get("question_id")
+        if not isinstance(qid, str) or not qid.strip() or qid in seen:
+            return False
+        if row.get("execution_error") is not None:
+            return False
+        seen.add(qid)
+        level = row.get("match_level")
+        recall = row.get("recall_at_k")
+        if level == "unscored":
+            if recall is not None:
+                return False
+            continue
+        if level not in ("chunk", "section", "document") or (
+            type(recall) not in (int, float) or not 0 <= recall <= 1
+        ):
+            return False
+        scored.add(qid)
+    return (
+        len(scored) == count
+        and len(seen) == identity["question_count"]
+        and _question_ids_fingerprint(seen) == identity["question_ids_fingerprint"]
+        and _question_ids_fingerprint(scored) == identity["scored_question_ids_fingerprint"]
+    )
 
 
 def main() -> None:
@@ -118,7 +169,9 @@ def main() -> None:
                 f"the gate ran with {field}={expected!r}"
             )
 
-    expected_count = _check_input_identity(baseline, run, corpus, top_k)
+    if run.get("stopped_by_cost_cap") is True:
+        sys.exit("The fresh run was stopped by the cost cap, so it is not a complete run")
+    identity = _check_input_identity(baseline, run, corpus, top_k)
     by_strategy = run.get("corpora", {}).get(corpus, {})
     failures = []
     # Every strategy the caller asked for has to be in the baseline. Walking
@@ -145,10 +198,15 @@ def main() -> None:
         if errors is not None and (type(errors) is not int or errors != 0):
             failures.append(f"{strategy}: fresh run contains execution errors or an invalid count")
             continue
-        if expected_count is not None and (
-            errors is None or type(count) is not int or count != expected_count
+        if identity is not None and (
+            errors is None
+            or type(count) is not int
+            or not _covers_questions(run, corpus, strategy, count, identity)
         ):
-            failures.append(f"{strategy}: fresh run did not score all {expected_count} questions")
+            failures.append(
+                f"{strategy}: fresh run does not match the baseline's evaluation question IDs "
+                f"or scored question IDs"
+            )
             continue
         new_value = strategy_result.get(metric)
         if new_value is None:

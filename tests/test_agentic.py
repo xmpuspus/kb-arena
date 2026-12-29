@@ -124,6 +124,8 @@ async def test_every_llm_call_counts_toward_the_reported_cost(mock_chroma_client
 
     assert result.cost_usd == pytest.approx(1.01)
     assert result.tokens_used == 115
+    assert result.retrieval.retrieval_tokens == 100
+    assert result.retrieval.retrieval_cost_usd == pytest.approx(1.0)
 
 
 @pytest.mark.asyncio

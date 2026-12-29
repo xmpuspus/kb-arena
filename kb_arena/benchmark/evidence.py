@@ -17,8 +17,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from kb_arena.benchmark.atomic import atomic_write_text
+from kb_arena.benchmark.ir_metrics import question_match_level
 from kb_arena.benchmark.result_schema import (
     UNREADABLE_QUESTION_SET,
+    BenchmarkRun,
     LabRun,
     read_result_file,
 )
@@ -143,6 +145,10 @@ def check_bundle(bundle: dict, root: Path) -> list[str]:
             "whether the review covers the questions the run scored"
         )
     for name in bundle.get("results") or []:
+        if not bundle.get("citable"):
+            run = read_result_file(root / name)
+            if isinstance(run, LabRun) and run.stopped_by_cost_cap:
+                problems.append(f"{name} stopped at the cost cap")
         problem = _question_set_problem(bundle, root / name, name)
         if problem:
             problems.append(problem)
@@ -372,12 +378,20 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
     # 1 question and a summary that scored 1 agreed with each other, and the
     # bundle still carried the fingerprint of all 75 reviewed ones.
     reviewed = len(live[2]) if live else None
+    reviewed_ids = {q.id for q in live[2]} if live else None
+    reviewed_scored = (
+        {q.id for q in live[2] if question_match_level(q) != "unscored"} if live else None
+    )
+    scored_sample = None
     problems = []
     for name in bundle.get("results") or []:
         path = root / name
         if not path.exists():
             continue
-        scored, expected, why = measurement_in(path, corpus)
+        record = read_result_file(path)
+        scored, expected, why = _measurement(record, corpus)
+        # A question with no ground truth is in the manifest and never in a mean.
+        unscored = record.unscored_for(corpus) if isinstance(record, LabRun) else 0
         if expected is not None and reviewed is not None and expected != reviewed:
             problems.append(
                 f"{name} names {expected} questions in its manifest, and the review "
@@ -393,11 +407,42 @@ def _measurement_problems(bundle: dict, root: Path, live) -> list[str]:
             problems.append(f"{name} scored no questions, so it holds no measurement")
         elif expected is None:
             problems.append(f"{name} does not say how many questions it set out to score")
-        elif scored != expected:
+        elif scored + unscored != expected:
             problems.append(
                 f"{name} scored {scored} of the {expected} questions its manifest names, "
                 f"so the review verdict covers questions this run did not measure"
             )
+        elif record is not None:
+            if isinstance(record, LabRun):
+                strategies = record.for_corpus(corpus)
+                sample = strategies[0].scored_ids
+                matches_review = reviewed_ids is None or all(
+                    row.scored_ids | row.unscored_ids == reviewed_ids for row in strategies
+                )
+            else:
+                ids = [
+                    row.get("question_id")
+                    for row in record.raw["records"]
+                    if isinstance(row, dict) and not row.get("is_error")
+                ]
+                sample = frozenset(qid for qid in ids if isinstance(qid, str) and qid.strip())
+                matches_review = len(sample) == scored and (
+                    reviewed_ids is None or sample == reviewed_ids
+                )
+            if not matches_review:
+                problems.append(f"{name} carries question rows outside the reviewed sample")
+            elif (
+                isinstance(record, LabRun)
+                and reviewed_scored is not None
+                and sample != reviewed_scored
+            ):
+                problems.append(
+                    f"{name} scored a different set of questions than the reviewed labels support"
+                )
+            elif scored_sample is not None and sample != scored_sample:
+                problems.append(f"{name} scored different question IDs from another result")
+            else:
+                scored_sample = sample
     return problems
 
 
@@ -465,7 +510,12 @@ def measurement_in(path: Path, corpus: str) -> tuple[int | None, int | None, str
     read the count while ignoring the reason it is missing. That split is what
     let a summary the reader had already called unusable back a citable bundle.
     """
-    record = read_result_file(path)
+    return _measurement(read_result_file(path), corpus)
+
+
+def _measurement(
+    record: LabRun | BenchmarkRun | None, corpus: str
+) -> tuple[int | None, int | None, str]:
     if record is None:
         return None, None, "cannot be read"
     if isinstance(record, LabRun):

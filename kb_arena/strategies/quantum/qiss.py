@@ -204,17 +204,15 @@ class QISSStrategy(Strategy):
     async def _maybe_decompose(self, question: str) -> list[str]:
         """Split a multi-hop question into sub-queries when decomposition is gated on.
 
-        Returns `[question]` when disabled, when the LLM yields nothing (e.g. the
-        retriever-lab LLM stub), or on any failure — so the default path is a
-        clean single-query fidelity rerank.
+        Normal queries can use the original question when the split fails.
+        Retriever Lab and optimize require a usable rewrite when enabled.
         """
+        from kb_arena.llm.client import LLMClient, is_retrieval_only
         from kb_arena.settings import settings
 
         if not settings.qiss_decompose:
             return [question]
         try:
-            from kb_arena.llm.client import LLMClient
-
             llm = self._llm or LLMClient()
             # The instruction goes in system_prompt (NOT empty — the Anthropic
             # provider sets cache_control on the system block and 400s on an empty
@@ -222,6 +220,7 @@ class QISSStrategy(Strategy):
             resp = await llm.generate(
                 query=question,
                 context="",
+                purpose="retrieval",
                 system_prompt=(
                     "Decompose the user's multi-hop question into 2-3 atomic "
                     "sub-questions, one per line, no numbering. If it is already "
@@ -229,9 +228,14 @@ class QISSStrategy(Strategy):
                 ),
             )
             lines = [ln.strip("-• \t") for ln in (resp.text or "").splitlines() if ln.strip()]
-            subs = [ln for ln in lines if len(ln) > 3][: settings.qiss_max_subqueries]
+            subs = [ln for ln in lines if ln and (len(ln) > 3 or ln == question.strip())]
+            subs = subs[: settings.qiss_max_subqueries]
+            if not subs and is_retrieval_only():
+                raise ValueError("QISS returned no usable sub-queries")
             return subs or [question]
         except Exception as exc:  # noqa: BLE001 — decomposition is best-effort
+            if is_retrieval_only():
+                raise
             logger.warning("QISS decomposition failed (%s) — using single query", exc)
             return [question]
 
@@ -293,6 +297,7 @@ class QISSStrategy(Strategy):
         resp = await llm.generate(
             query=question,
             context=context,
+            purpose="answer",
             system_prompt=(
                 "You are a documentation assistant. Answer using only the context below."
             ),

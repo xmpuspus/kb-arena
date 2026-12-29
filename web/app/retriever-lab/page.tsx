@@ -7,14 +7,17 @@ import { useTokenEpoch } from "@/lib/useTokenEpoch";
 import StateBanner from "@/components/StateBanner";
 import FetchError from "@/components/FetchError";
 
+// A strategy with no scored question writes null means, and a question with
+// no ground truth writes null metrics. Both render as "n/a", never as 0.
 type StrategySummary = {
-  mean_recall_at_k: number;
-  mean_precision_at_k: number;
-  mean_hit_at_k: number;
-  mean_mrr: number;
-  mean_ndcg_at_k: number;
+  mean_recall_at_k: number | null;
+  mean_precision_at_k: number | null;
+  mean_hit_at_k: number | null;
+  mean_mrr: number | null;
+  mean_ndcg_at_k: number | null;
   questions: number;
   execution_errors?: number;
+  unscored?: number;
 };
 
 type RetrievedItem = {
@@ -34,11 +37,12 @@ type QuestionBase = {
 };
 
 type QuestionResultRow = QuestionBase & {
-  recall_at_k: number;
-  precision_at_k: number;
-  hit_at_k: number;
-  mrr: number;
-  ndcg_at_k: number;
+  match_level?: "chunk" | "section" | "document" | "unscored";
+  recall_at_k: number | null;
+  precision_at_k: number | null;
+  hit_at_k: number | null;
+  mrr: number | null;
+  ndcg_at_k: number | null;
   fallback_doc_level: boolean;
   retrieved: RetrievedItem[];
 };
@@ -51,6 +55,8 @@ type QuestionRow = QuestionResultRow | QuestionErrorRow;
 
 type RunData = {
   run_id: string;
+  status?: string;
+  stopped_by_cost_cap?: boolean;
   timestamp: string;
   top_k: number;
   corpora: Record<string, Record<string, StrategySummary>>;
@@ -59,11 +65,11 @@ type RunData = {
 
 type RunListEntry = { run_id: string; timestamp: string; top_k: number; corpora: string[] };
 
-const fmtPct = (v: number) => `${(v * 100).toFixed(1)}%`;
-const fmt3 = (v: number) => v.toFixed(3);
+const fmtPct = (v: number | null) => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "n/a");
+const fmt3 = (v: number | null) => (typeof v === "number" ? v.toFixed(3) : "n/a");
 
 function MetricsCard({ strategy, m, topK }: { strategy: string; m: StrategySummary; topK: number }) {
-  const metric = (value: number, format: (v: number) => string) =>
+  const metric = (value: number | null, format: (v: number | null) => string) =>
     m.questions > 0 ? format(value) : "n/a";
 
   return (
@@ -78,6 +84,7 @@ function MetricsCard({ strategy, m, topK }: { strategy: string; m: StrategySumma
         <span className="text-xs" style={{ color: "var(--muted)" }}>
           n={m.questions}
           {(m.execution_errors ?? 0) > 0 && ` | errors=${m.execution_errors}`}
+          {(m.unscored ?? 0) > 0 && ` | unscored=${m.unscored}`}
         </span>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm">
@@ -126,20 +133,21 @@ function MetricsCard({ strategy, m, topK }: { strategy: string; m: StrategySumma
   );
 }
 
-function ChunkRow({ item }: { item: RetrievedItem }) {
+function ChunkRow({ item, scored }: { item: RetrievedItem; scored: boolean }) {
+  const hit = scored && item.is_hit;
   return (
     <div
       className="flex items-center gap-3 border rounded-lg px-3 py-2 text-sm"
       style={{
-        background: item.is_hit ? "rgba(34, 197, 94, 0.05)" : "var(--card)",
-        borderColor: item.is_hit ? "rgba(34, 197, 94, 0.4)" : "var(--border)",
+        background: hit ? "rgba(34, 197, 94, 0.05)" : "var(--card)",
+        borderColor: hit ? "rgba(34, 197, 94, 0.4)" : "var(--border)",
       }}
     >
       <span
         className="font-mono text-xs px-2 py-0.5 rounded"
         style={{
-          background: item.is_hit ? "rgba(34, 197, 94, 0.15)" : "var(--background)",
-          color: item.is_hit ? "rgb(22, 163, 74)" : "var(--muted)",
+          background: hit ? "rgba(34, 197, 94, 0.15)" : "var(--background)",
+          color: hit ? "rgb(22, 163, 74)" : "var(--muted)",
         }}
       >
         #{item.rank}
@@ -151,7 +159,7 @@ function ChunkRow({ item }: { item: RetrievedItem }) {
         {item.score.toFixed(3)}
       </span>
       <span className="text-xs uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-        {item.is_hit ? "hit" : "miss"}
+        {!scored ? "unscored" : hit ? "hit" : "miss"}
       </span>
     </div>
   );
@@ -370,6 +378,13 @@ export default function RetrieverLabPage() {
         </div>
       )}
 
+      {!loading && data && (data.stopped_by_cost_cap || data.status === "incomplete") && (
+        <div role="alert" className="rounded-lg border border-amber-500 px-4 py-3 text-sm">
+          <strong>{data.stopped_by_cost_cap ? "Run stopped at the cost cap." : "Run incomplete."}</strong>{" "}
+          These scores cover only the questions processed before the run stopped.
+        </div>
+      )}
+
       {!loading && corpusSummary && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>
@@ -430,11 +445,17 @@ export default function RetrieverLabPage() {
                       <span className="text-xs font-mono" style={{ color: "rgb(185, 28, 28)" }}>
                         Retrieval failed
                       </span>
+                    ) : row.match_level === "unscored" ? (
+                      <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
+                        Unscored because this question lacks reference labels
+                      </span>
                     ) : (
                       <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
                         R@{data!.top_k}={fmtPct(row.recall_at_k)} | MRR={fmt3(row.mrr)} | NDCG=
                         {fmt3(row.ndcg_at_k)}
-                        {row.fallback_doc_level && " | doc-level"}
+                        {row.match_level && row.match_level !== "chunk"
+                          ? ` | ${row.match_level}-level`
+                          : row.fallback_doc_level && " | doc-level"}
                       </span>
                     )}
                   </div>
@@ -453,7 +474,11 @@ export default function RetrieverLabPage() {
                         </span>
                       )}
                       {row.retrieved.map((it) => (
-                        <ChunkRow key={`${row.strategy}-${it.rank}-${it.chunk_id}`} item={it} />
+                        <ChunkRow
+                          key={`${row.strategy}-${it.rank}-${it.chunk_id}`}
+                          item={it}
+                          scored={row.match_level !== "unscored"}
+                        />
                       ))}
                     </div>
                   )}

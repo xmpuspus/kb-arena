@@ -1,7 +1,7 @@
 """Classical IR metrics — pure functions, no I/O.
 
 All five metrics operate on a list of retrieved IDs and a set of expected IDs.
-compute_all() falls back to doc-level matching (chunk.doc_id) when chunk-level
+compute_all() falls back to section or document matching when chunk-level
 expected IDs are absent — preserves usefulness when a corpus has no chunk
 labels but does have ground-truth source_refs.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 
-from kb_arena.models.benchmark import RetrievalMetrics
+from kb_arena.models.benchmark import Question, RetrievalMetrics
 from kb_arena.models.retrieval import RetrievedChunk
 
 _STRATEGY_NAMESPACE_PREFIXES = ("L0:", "L1:", "L2:", "qna:", "graph:", "pageindex:")
@@ -40,61 +40,145 @@ def _candidate_ids(chunk_id: str) -> list[str]:
     2. The chunk_id with a known strategy-namespace prefix stripped — RAPTOR's
        'L0:doc::sec' is the same chunk as naive_vector's 'doc::sec', and
        expected labels are written without a strategy prefix.
+    3. For a QnA Pairs id, `qna:qna::doc::sec::7`, the section `doc::sec`.
     """
     candidates = [chunk_id]
     for p in _STRATEGY_NAMESPACE_PREFIXES:
         if chunk_id.startswith(p):
             candidates.append(chunk_id[len(p) :])
             break
+    # The last part counts pairs. Strip it before testing section ancestry.
+    if chunk_id.startswith("qna:qna::"):
+        candidates.append(_qna_section(chunk_id))
     return candidates
 
 
 def _match_expected(chunk_id: str, expected: set[str]) -> str | None:
     """Return the expected_id matched by chunk_id (exact or hierarchical prefix), else None.
 
-    Tries the raw chunk_id first; if no match, retries with strategy-namespace
-    prefixes stripped. Hierarchical match: each '::'-delimited prefix of a
-    candidate counts as a match if it exists in expected.
+    Tries exact forms before checking each '::'-delimited prefix.
     """
-    if not expected:
+    if not chunk_id or not expected:
         return None
-    for cand in _candidate_ids(chunk_id):
-        if cand in expected:
+    candidates = _candidate_ids(chunk_id)
+    for cand in candidates:
+        if cand and cand in expected:
             return cand
+    parents = []
+    for cand in candidates:
         parts = cand.split("::")
         for n in range(len(parts) - 1, 0, -1):
             prefix = "::".join(parts[:n])
-            if prefix in expected:
-                return prefix
+            if prefix and prefix in expected:
+                parents.append(prefix)
+                break
+    return max(parents, key=lambda p: p.count("::"), default=None)
+
+
+def source_ref_targets(refs: set[str] | list[str]) -> set[str]:
+    """The references scoring reads from a question's `source_refs`."""
+    # "doc::" names no section, so it asks for the document.
+    target = {ref.strip().removesuffix("::").strip() for ref in refs} - {""}
+    # A document ref beside a section ref of the same document asks for that
+    # section. Keeping both left recall at 0.5 when the section was found.
+    return {ref for ref in target if not any(t.startswith(ref + "::") for t in target)}
+
+
+def _qna_section(chunk_id: str) -> str:
+    return chunk_id.removeprefix("qna:qna::").rsplit("::", 1)[0]
+
+
+def _source_section(doc_id: str, metadata: dict) -> str | None:
+    # An HTTP retriever can use any chunk_id, and names the section beside it.
+    section = metadata.get("source_section_id")
+    if doc_id and isinstance(section, str) and section:
+        return f"{doc_id}::{section}"
     return None
+
+
+def _source_id(chunk_id: str, doc_id: str, metadata: dict) -> str:
+    section = _source_section(doc_id, metadata)
+    if section is not None:
+        return section
+    return _qna_section(chunk_id) if chunk_id.startswith("qna:qna::") else chunk_id
+
+
+def _match_source_ref(
+    chunk_id: str, doc_id: str, expected: set[str], metadata: dict | None = None
+) -> str | None:
+    """Match section ancestry or an explicit document id, preserving boundaries."""
+    sections = {ref for ref in expected if "::" in ref}
+    section = _match_expected(_source_id(chunk_id, doc_id, metadata or {}), sections)
+    if section is not None:
+        return section
+    documents = {ref for ref in expected if ref and "::" not in ref}
+    for candidate in _candidate_ids(doc_id):
+        if candidate in documents:
+            return candidate
+    return None
+
+
+def _labelled_id(chunk_id: str, doc_id: str, metadata: dict, labels: set[str]) -> str:
+    """Use the vendor's id for a chunk judgment and its provenance for ancestry."""
+    canonical = canonical_chunk_id(chunk_id)
+    if chunk_id in labels or canonical in labels:
+        return chunk_id
+    section = _source_section(doc_id, metadata)
+    if section is not None and not canonical.startswith(section + "::"):
+        return section
+    return chunk_id
+
+
+def question_match_level(question: Question) -> str:
+    """The ground-truth granularity used to score this question."""
+    if question.expected_chunks or getattr(question, "judged_negatives", None):
+        return "chunk"
+    refs = source_ref_targets(question.ground_truth.source_refs)
+    if not refs:
+        return "unscored"
+    return "section" if all("::" in ref for ref in refs) else "document"
 
 
 MATCH_CLASSES = ("strict", "parent", "doc", "unmapped")
 
 
 def match_class(
-    chunk_id: str, expected: set[str], *, doc_level: bool = False, doc_id: str = ""
+    chunk_id: str,
+    expected: set[str],
+    *,
+    doc_level: bool = False,
+    doc_id: str = "",
+    metadata: dict | None = None,
+    judged_nonrelevant: set[str] | None = None,
 ) -> str:
     """How a retrieved chunk matched the ground truth, if it did.
 
-    strict: the chunk id, or the id with a strategy prefix stripped, is an
-    expected id. parent: a "::"-prefix of the chunk id is an expected id, so
-    the label sits above the chunk. doc: the run fell back to document-level
+    strict: a chunk or section id directly matches an expected id.
+    parent: an ancestor of the id matches. doc: the run fell back to document-level
     labels and the chunk's document is expected. unmapped: no match. A lab
     summary that reports these apart says how much of a recall number rests
     on a loose match.
     """
     if not expected:
         return "unmapped"
+    metadata = metadata or {}
     if doc_level:
-        return "doc" if doc_id in expected else "unmapped"
-    for cand in _candidate_ids(chunk_id):
-        if cand in expected:
-            return "strict"
-        parts = cand.split("::")
-        for n in range(len(parts) - 1, 0, -1):
-            if "::".join(parts[:n]) in expected:
-                return "parent"
+        matched = _match_source_ref(chunk_id, doc_id, expected, metadata)
+        if matched is None:
+            return "unmapped"
+        if "::" not in matched:
+            return "doc"
+        source_id = _source_id(chunk_id, doc_id, metadata)
+        return "strict" if matched in _candidate_ids(source_id) else "parent"
+    negatives = judged_nonrelevant or set()
+    labels = expected | negatives
+    label_id = _labelled_id(chunk_id, doc_id, metadata, labels)
+    if _match_expected(label_id, labels) in negatives - expected:
+        return "unmapped"
+    if any(cand and cand in expected for cand in _candidate_ids(label_id)):
+        return "strict"
+    if _match_expected(label_id, expected) is not None:
+        return "parent"
     return "unmapped"
 
 
@@ -274,23 +358,51 @@ def compute_all(
     """Compute the IR metric bundle for one query.
 
     If `expected_ids` is empty and `expected_doc_ids` is provided, falls back
-    to doc-level matching. `judged_nonrelevant` is the set of chunks the
-    labeler explicitly judged not relevant (bpref input); when omitted, a
-    TREC-bpref-10-style proxy is used (retrieved-but-unjudged items).
+    to matching those references, each a section or a whole document.
+    Explicit negative labels deny credit for the matched chunk and count in
+    bpref. When the caller omits them, bpref treats retrieved chunks without
+    a positive match as nonrelevant.
     `expected_relevance` lifts NDCG to graded relevance when provided;
     `exponential_gain` selects the 2^rel - 1 gain function.
     """
     fallback = False
+    nonrel = judged_nonrelevant
     # A question whose every chunk got grade 0 has ground truth: the judge
     # read the chunks and rejected them. Falling back to the document then
     # awards relevance the judgments contradict.
     if not expected_ids and expected_doc_ids and not judged_nonrelevant:
-        ids_in_top_k = [c.doc_id for c in retrieved]
-        target = expected_doc_ids
+        target = source_ref_targets(expected_doc_ids)
+        # Each miss keeps its own id, so bpref's negative proxy counts every miss.
+        # One shared id made the proxy set size 1, and any miss above a hit then
+        # zeroed that hit's term. The prefix has no "::" and starts no target.
+        prefix = "_"
+        while any(t.startswith(prefix) for t in target):
+            prefix += "_"
+        ids_in_top_k = [
+            _match_source_ref(c.chunk_id, c.doc_id, target, c.metadata) or f"{prefix}{i}"
+            for i, c in enumerate(retrieved)
+        ]
         fallback = True
     else:
-        ids_in_top_k = [c.chunk_id for c in retrieved]
         target = expected_ids
+        labels = target | (judged_nonrelevant or set())
+        ids_in_top_k = [_labelled_id(c.chunk_id, c.doc_id, c.metadata, labels) for c in retrieved]
+        if judged_nonrelevant:
+            # Give negatives IDs with no relevant ancestor. Preserve their count for bpref.
+            prefix = "_"
+            used = (
+                labels
+                | set(expected_relevance or {})
+                | {candidate for chunk_id in ids_in_top_k for candidate in _candidate_ids(chunk_id)}
+            )
+            while any(ref.startswith(prefix) for ref in used):
+                prefix += "_"
+            aliases = {ref: f"{prefix}{i}" for i, ref in enumerate(sorted(judged_nonrelevant))}
+            for i, chunk_id in enumerate(ids_in_top_k):
+                matched = _match_expected(chunk_id, labels)
+                if matched in aliases and matched not in target:
+                    ids_in_top_k[i] = aliases[matched]
+            nonrel = set(aliases.values())
 
     relevance = expected_relevance if expected_relevance else {rid: 1.0 for rid in target}
     hits_set = sorted(
@@ -299,10 +411,8 @@ def compute_all(
 
     # bpref non-relevant proxy when caller did not supply explicit judgments:
     # treat retrieved-but-not-matched as judged non-relevant (TREC bpref-10).
-    if judged_nonrelevant is None:
+    if nonrel is None:
         nonrel = {rid for rid in ids_in_top_k if _match_expected(rid, target) is None}
-    else:
-        nonrel = judged_nonrelevant
 
     return RetrievalMetrics(
         k=k,

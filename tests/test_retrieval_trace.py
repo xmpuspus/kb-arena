@@ -182,7 +182,7 @@ async def test_knowledge_graph_mock_mode_emits_empty_trace():
 
 
 @pytest.mark.asyncio
-async def test_pageindex_populates_trace():
+async def test_pageindex_populates_trace(monkeypatch):
     from kb_arena.strategies.pageindex import PageIndexStrategy, TreeNode
 
     s = PageIndexStrategy()
@@ -209,7 +209,7 @@ async def test_pageindex_populates_trace():
 
     import kb_arena.strategies.pageindex as pi
 
-    pi._beam_traverse = fake_traverse  # type: ignore[assignment]
+    monkeypatch.setattr(pi, "_beam_traverse", fake_traverse)
 
     s._llm = AsyncMock()
     s._llm.generate = AsyncMock(return_value=_llm_resp())

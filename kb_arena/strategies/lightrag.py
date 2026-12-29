@@ -223,7 +223,9 @@ class LightRAGStrategy(Strategy):
 
         llm = self._get_llm()
         gen_start = time.perf_counter()
-        resp = await llm.generate(query=question, context=context, system_prompt=SYSTEM_PROMPT)
+        resp = await llm.generate(
+            query=question, context=context, system_prompt=SYSTEM_PROMPT, purpose="answer"
+        )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 
         latency_ms = self._record_metrics(

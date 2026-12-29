@@ -69,6 +69,7 @@ class MultiQueryStrategy(Strategy):
             query=question,
             context="",
             system_prompt=MULTI_QUERY_SYSTEM_PROMPT.format(n=n),
+            purpose="retrieval",
         )
         lines = [ln.strip("-• \t") for ln in (resp.text or "").splitlines() if ln.strip()]
         subs = [ln for ln in lines if len(ln) > 3][:n]
@@ -97,12 +98,17 @@ class MultiQueryStrategy(Strategy):
 
         gen_start = time.perf_counter()
         resp = await self._get_llm().generate(
-            query=question, context=context, system_prompt=SYSTEM_PROMPT
+            query=question, context=context, system_prompt=SYSTEM_PROMPT, purpose="answer"
         )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 
         trace = RetrievalTrace(
-            query=question, retrieved=fused, latency_ms=retrieval_ms, top_k=top_k
+            query=question,
+            retrieved=fused,
+            latency_ms=retrieval_ms,
+            top_k=top_k,
+            retrieval_tokens=rewrite_tokens,
+            retrieval_cost_usd=rewrite_cost,
         )
         sub_tokens = sum(r.tokens_used for r in sub_results)
         sub_cost = sum(r.cost_usd for r in sub_results)

@@ -2,28 +2,35 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ACTION = (
     Path(__file__).resolve().parents[1]
     / ".github/actions/retrieval-regression-gate/compare_metric.py"
 )
+IDS = ["first", "second", "third"]
+IDS_HASH = hashlib.sha256(json.dumps(IDS).encode()).hexdigest()
 IDENTITY = {
     "question_split": "all",
     "question_count": 3,
     "top_k": 5,
     "question_set_fingerprint": "a" * 12,
+    "question_ids_fingerprint": IDS_HASH,
+    "scored_question_ids_fingerprint": IDS_HASH,
     "qrels_fingerprint": "b" * 12,
     "corpus_input_fingerprint": "c" * 64,
     "chunk": {"tokens": 500, "overlap_tokens": 50},
 }
 
 
-def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None):
+def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None, first_row=None):
     base = tmp_path / "baseline.json"
     results = tmp_path / "run_recent"
     results.mkdir(exist_ok=True)
@@ -33,6 +40,16 @@ def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None):
     base.write_text(json.dumps(baseline))
     run = {
         "manifests": {"demo": manifest},
+        "questions": [
+            {
+                "corpus": "demo",
+                "strategy": "bm25",
+                "question_id": qid,
+                "match_level": "section",
+                "recall_at_k": 0.61,
+            }
+            for qid in IDS
+        ],
         "corpora": {
             "demo": {
                 "bm25": (
@@ -43,6 +60,13 @@ def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None):
             }
         },
     }
+    if first_row is not None:
+        run["questions"][0] = {
+            "corpus": "demo",
+            "strategy": "bm25",
+            "question_id": IDS[0],
+            **first_row,
+        }
     (results / "retriever_lab.json").write_text(json.dumps(run))
     env = {
         **os.environ,
@@ -85,3 +109,17 @@ def test_execution_failure_or_partial_run_cannot_pass(tmp_path) -> None:
         {"recall": True, "questions": 3, "execution_errors": 0},
     ):
         assert _command(tmp_path, IDENTITY, IDENTITY, result=row).returncode != 0
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"recall_at_k": 0.61},
+        {"match_level": "section", "recall_at_k": None},
+        {"match_level": "section", "recall_at_k": float("nan")},
+    ],
+)
+def test_strict_requires_valid_scored_rows(tmp_path, row) -> None:
+    result = _command(tmp_path, IDENTITY, IDENTITY, first_row=row)
+    assert result.returncode == 1
+    assert "scored question IDs" in result.stderr

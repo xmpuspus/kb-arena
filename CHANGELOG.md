@@ -4,6 +4,66 @@ All notable changes to KB Arena.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
+Rebuild retrieval baselines after upgrading. Section labels can now match
+chunks the scorer missed before, even when the ranks stay the same. Strict
+comparisons also check the IDs of all questions and the subset with scores.
+See [the action guide](docs/github-action.md) for the baseline fields.
+
+### Fixed
+- A question whose only labels are section-level `source_refs` scored 0.0, even
+  when the retriever returned its section. On a fresh 0.11.0 install, BM25 found
+  the labelled section at rank 4, and Recall@5 read 0.000. A section reference
+  now matches that section and any chunk inside it, and never a sibling section.
+- Retriever Lab now says how it scored. Each record has a `match_level`:
+  "chunk", "section", "document" or "unscored". The console says "scored without
+  chunk labels" when a fallback ran.
+- Retriever Lab and `optimize` exclude questions without ground truth from
+  retrieval means. When Retriever Lab cannot score any question, it prints
+  "cannot score" and exits 3. The means read `null`.
+- Retriever Lab and `optimize` blanked every model call. HyDE and Multi-Query
+  skipped their rewrite, Agentic skipped its judge, Hybrid skipped its router
+  call, and QISS skipped its split (`KB_ARENA_QISS_DECOMPOSE`). Both commands
+  now skip only the final answer.
+- The trace records the tokens and cost of the calls that choose what to
+  retrieve, in `retrieval_tokens` and `retrieval_cost_usd`. A question that
+  fails after a paid call keeps both in its error row. Earlier numbers for those
+  strategies measured them without that step.
+- In Retriever Lab and `optimize`, a failed Hybrid router call or QISS split is
+  now an error. Elsewhere both keep their fallback.
+- A section reference also matches QnA Pairs chunk ids, and HTTP retriever
+  chunks through `source_doc_id` and `source_section_id`. A reference that ends
+  in `::` counts as the document.
+- The regression gate and the evidence bundle check the question rows before
+  accepting a run with unscored questions.
+- Run manifests omit the Git revision if the working tree check fails. The
+  dashboard labels partial Retriever Lab results when the cost cap stops a run.
+- An Ollama call costs zero.
+
+### Changed
+- **`retriever-lab` and `optimize` can now cost money.** HyDE, Multi-Query,
+  Agentic, Hybrid (when its keyword scan does not match) and QISS with
+  `KB_ARENA_QISS_DECOMPOSE` make paid model calls in both commands. `optimize`
+  makes them for each question in each trial.
+- `KB_ARENA_BENCHMARK_COST_CAP_USD` (default 10, 0 means no cap) now also caps
+  the model spend of both commands. A stopped run records
+  `stopped_by_cost_cap: true` and exits 1. The regression gate and the evidence
+  bundle refuse a stopped lab run.
+- `LLMClient.generate()`, `classify()` and `extract()` take
+  `purpose="retrieval"` or `"answer"`. The default is "answer", which Retriever
+  Lab and `optimize` skip.
+
+### Added
+- Fetch pinned WixQA and TechQA corpora with `kb-arena datasets`. Use
+  `--source` to check and ingest files you already downloaded.
+- Python replay for saved single-search rankings from the December support
+  study. The study records the interrupted agent runs separately.
+- Added a dated evidence replay. It rebuilds BM25 from the documents that
+  existed at a cutoff date.
+- Added a strict mode to the regression gate. It refuses a baseline that
+  recorded different inputs.
+
 ## [0.11.0] - 2026-09-05 - Nineteen strategies, and a run that repeats itself
 
 Forty-two pull requests. The one Critical and all thirteen High findings from

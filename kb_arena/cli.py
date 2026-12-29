@@ -116,8 +116,7 @@ def _preflight(
             )
         elif llm_provider not in {"anthropic", "openai", "ollama"}:
             errors.append(
-                f"Unknown KB_ARENA_LLM_PROVIDER={llm_provider!r}. "
-                "Valid: anthropic, ollama, openai."
+                f"Unknown KB_ARENA_LLM_PROVIDER={llm_provider!r}. Valid: anthropic, ollama, openai."
             )
 
     if needs_embeddings:
@@ -517,7 +516,7 @@ def benchmark(
                 # A NaN compares false against every threshold and an emptied
                 # table skips the comparison, so both would have printed PASS.
                 console.print(
-                    f"[red]FAIL: {strategy_name} has no readable accuracy " f"(run {run_id})[/red]"
+                    f"[red]FAIL: {strategy_name} has no readable accuracy (run {run_id})[/red]"
                 )
                 failed = True
                 continue
@@ -767,7 +766,7 @@ def run(
     base = Path(settings.datasets_path) / corpus
     if not base.exists():
         console.print(
-            f"[red]Corpus directory not found: {base}\n" f"Run: kb-arena init-corpus {corpus}[/red]"
+            f"[red]Corpus directory not found: {base}\nRun: kb-arena init-corpus {corpus}[/red]"
         )
         raise typer.Exit(1)
 
@@ -1533,6 +1532,7 @@ def compare(
         console.print("[yellow]Not a clean comparison:[/yellow] " + "; ".join(meta["reasons"]))
     low, high = result["delta_ci_95"]
     p_value = result["wilcoxon_p"]
+    effect_size = result["effect_size_d"]
     table = Table(title=f"{result['b']} minus {result['a']} on {result['metric']}")
     for col in (
         "n",
@@ -1552,7 +1552,7 @@ def compare(
         f"{result['mean_delta']:+.4f}",
         f"[{low:+.4f}, {high:+.4f}]",
         "n/a" if p_value is None else f"{p_value:.3f}",
-        f"{result['effect_size_d']:+.2f}",
+        "n/a" if effect_size is None else f"{effect_size:+.2f}",
         f"{result['wins']}/{result['ties']}/{result['losses']}",
     )
     console.print(table)
@@ -1595,7 +1595,13 @@ def retriever_lab(
         "pool; pass this flag to force it for any run.",
     ),
 ):
-    """Run retrieval-only benchmark with classical IR metrics. ~10x cheaper than `benchmark`."""
+    """Run the retrieval-only benchmark. Some strategies make paid model calls, under the cost cap.
+
+    No answer is generated. HyDE, Multi-Query, Agentic, the Hybrid router (for a
+    question its keywords miss) and QISS with KB_ARENA_QISS_DECOMPOSE call a model
+    to choose what to retrieve. KB_ARENA_BENCHMARK_COST_CAP_USD caps that spend
+    (0 means no cap). A run the cap stops exits 1.
+    """
     import asyncio as _asyncio
 
     from kb_arena.benchmark.retriever_lab import run_retriever_lab
@@ -1917,6 +1923,9 @@ def datasets_command(
     destination: str = typer.Option(
         "", "--destination", help="Where the corpus goes. Required for a download-only set"
     ),
+    source: str = typer.Option(
+        "", "--source", help="Folder of files already downloaded, for a set that fetches"
+    ),
 ):
     """List the dataset adapters, or fetch one into a corpus.
 
@@ -1926,7 +1935,12 @@ def datasets_command(
     """
     from rich.table import Table
 
-    from kb_arena.adapters import ADAPTERS, LicenseRefusalError
+    from kb_arena.adapters import (
+        ADAPTERS,
+        ChecksumMismatchError,
+        FetchError,
+        LicenseRefusalError,
+    )
 
     if not name:
         table = Table(title="Dataset adapters")
@@ -1961,10 +1975,14 @@ def datasets_command(
 
     from pathlib import Path as _Path
 
+    if adapter.fetches and _Path(destination).resolve().name == "all":
+        console.print("[red]The corpus name 'all' is reserved. Choose another directory.[/red]")
+        raise typer.Exit(1)
     try:
         adapter.check_destination(_Path(destination), _Path.cwd())
-        manifest = adapter.build(_Path(destination))
-    except LicenseRefusalError as exc:
+        options = {"source": _Path(source)} if source and adapter.fetches else {}
+        manifest = adapter.build(_Path(destination), **options)
+    except (LicenseRefusalError, ChecksumMismatchError, FetchError) as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
     except NotImplementedError as exc:
@@ -1974,6 +1992,30 @@ def datasets_command(
         f"[green]{manifest.name}: {manifest.documents} documents, "
         f"{manifest.questions} questions[/green]"
     )
+    if adapter.fetches:
+        _print_corpus_commands(_Path(destination))
+
+
+def _print_corpus_commands(destination) -> None:
+    """The three commands that take a fetched corpus to a BM25 score."""
+    import shlex
+    from pathlib import Path
+
+    from kb_arena.settings import settings
+
+    target = destination.resolve()
+    corpus = shlex.quote(target.name)
+    prefix = ""
+    # The later commands find a corpus by name under the datasets path.
+    if target.parent != Path(settings.datasets_path).resolve():
+        prefix = f"KB_ARENA_DATASETS_PATH={shlex.quote(str(destination.parent))} "
+    console.print("Next:")
+    for command in (
+        f"ingest {shlex.quote(str(destination / 'raw'))} --corpus {corpus}",
+        f"build-vectors --corpus {corpus} --strategy bm25",
+        f"retriever-lab --corpus {corpus} --strategies bm25",
+    ):
+        console.print(f"  {prefix}kb-arena {command}", markup=False, soft_wrap=True)
 
 
 @app.command(name="label-chunks")
@@ -2234,11 +2276,15 @@ def optimize(
     """Automated retrieval-strategy hyperparameter search.
 
     Sweeps chunk size, top-k, embedding provider and reranker backend per
-    strategy, scores each configuration on a retrieval IR metric (retrieval-only,
-    ~10x cheaper than `benchmark`), and reports the tuned optimum and its delta
-    versus the current defaults. QnA Pairs and RAPTOR reuse their prebuilt indexes
-    and sweep top-k only, so optimization never regenerates LLM-built artifacts.
-    `--dry-run` needs no API keys.
+    strategy, scores each configuration on a retrieval IR metric (no answer is
+    generated), and reports the tuned optimum and its delta versus the current
+    defaults. QnA Pairs and RAPTOR reuse their prebuilt indexes and sweep top-k
+    only, so optimization never regenerates LLM-built artifacts.
+
+    HyDE, Multi-Query, Agentic, the Hybrid router and QISS with
+    KB_ARENA_QISS_DECOMPOSE make paid model calls for each question in each trial.
+    KB_ARENA_BENCHMARK_COST_CAP_USD caps that spend (0 means no cap). A sweep the
+    cap stops writes no recommendation and exits 1. `--dry-run` needs no API keys.
     """
 
     if seed != -1:

@@ -193,24 +193,33 @@ def test_build_trials_rejects_unknown_method():
 
 
 @pytest.mark.asyncio
-async def test_score_trial_stubs_llm_during_index_rebuild(monkeypatch):
+async def test_score_trial_keeps_index_build_calls_and_skips_only_answers(monkeypatch):
     from kb_arena import strategies
     from kb_arena.benchmark.optimizer import _score_trial
-    from kb_arena.llm.client import LLMClient
+    from kb_arena.llm.client import LLMClient, LLMResponse
 
     build_called = False
+    calls = []
 
-    async def reject_live_generation(self, *args, **kwargs):
-        raise AssertionError("live LLM generation attempted")
+    async def fake_call(self, *args, **kwargs):
+        calls.append(args)
+        return LLMResponse(text="index context")
 
     class FakeStrategy:
         async def build_index(self, documents):
             nonlocal build_called
             build_called = True
             client = object.__new__(LLMClient)
-            await client.generate(query="q", context="", system_prompt="test")
+            context = await client.generate(
+                query="q", context="", system_prompt="test", purpose="retrieval"
+            )
+            assert context.text == "index context"
+            answer = await client.generate(
+                query="q", context="", system_prompt="answer", purpose="answer"
+            )
+            assert answer.text == ""
 
-    monkeypatch.setattr(LLMClient, "_call", reject_live_generation)
+    monkeypatch.setattr(LLMClient, "_call", fake_call)
     monkeypatch.setattr(strategies, "get_strategy", lambda name: FakeStrategy())
 
     base = _base("naive_vector")
@@ -218,6 +227,7 @@ async def test_score_trial_stubs_llm_during_index_rebuild(monkeypatch):
     result = await _score_trial("naive_vector", cfg, [], [], "ndcg", base)
 
     assert build_called is True
+    assert len(calls) == 1
     assert result.per_question_scores == []
 
 

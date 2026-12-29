@@ -371,7 +371,7 @@ def _lab_records(lab: LabRun, corpus: str | None) -> list[dict]:
         # outrank the summary inside it. A count of 2 over one scored row is a
         # file contradicting itself, and taking the 2 would call the run whole.
         measured = result.summary if result.measured else {}
-        measured = {**measured, "questions": result.reported}
+        measured = {**measured, "questions": result.reported, "unscored": result.unscored_rows}
         manifest = lab.manifests.get(result.corpus)
         record = {
             **measured,
@@ -430,9 +430,8 @@ def _lab_sample_suffix(run: dict) -> str:
     """
     if run.get("source") != "retriever_lab":
         return ""
-    # The lab stubs the LLM client for the whole run, so a strategy that calls
-    # the model (qiss decomposition, hybrid intent routing) retrieves
-    # differently than it does under `kb-arena benchmark`. The lab also always
+    # The lab scores retrieval traces and writes no answer, so its numbers are not
+    # repeats of `kb-arena benchmark` numbers. The lab also always
     # records `reference_free: True`, which a `--reference-free` benchmark
     # records too, so the manifest core alone cannot tell the two apart. Without
     # this the two averaged, and the gap between them read as noise.
@@ -465,7 +464,12 @@ def _lab_sample_suffix(run: dict) -> str:
         # `!=` and not `<`. A run that scored MORE questions than its manifest
         # names is not the manifest's sample either, and reading it as whole
         # averaged it with a run that was.
-        if expected is None or scored != expected:
+        # A question with no ground truth is in the manifest but never in a mean.
+        # It is part of the sample, so a run that scored the rest is whole.
+        unscored = run.get("unscored")
+        if not isinstance(unscored, int) or isinstance(unscored, bool) or unscored < 0:
+            unscored = 0
+        if expected is None or scored + unscored != expected:
             parts.append(f"partial-{scored}-{digest}")
     return ("-" + "-".join(parts)) if parts else ""
 

@@ -273,7 +273,9 @@ async def test_retrieval_only_llm_mode_does_not_stub_concurrent_task(monkeypatch
 
     async def retrieval_task():
         with _PatchLLMClient():
-            stubbed = await client.generate(query="q", context="", system_prompt="test")
+            stubbed = await client.generate(
+                query="q", context="", system_prompt="test", purpose="answer"
+            )
             patched.set()
             await release.wait()
             return stubbed
@@ -390,7 +392,7 @@ async def test_retriever_lab_fails_when_no_questions_are_selected(monkeypatch, t
 
     code = await retriever_lab.run_retriever_lab(corpus="empty", split="holdout")
 
-    assert code == 1
+    assert code == 3
     report_path = next(tmp_path.glob("run_*/retriever_lab.json"))
     report = json.loads(report_path.read_text())
     assert report["corpora"] == {}

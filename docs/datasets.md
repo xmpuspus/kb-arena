@@ -60,10 +60,53 @@ repository. Point --destination outside the checkout.
 | `beir-scifact` | ODC-BY-1.0 (corpus), CC-BY-4.0 (claims) | zip md5 `5f7d1de6` | One BEIR slice, licensed by its own source, not by BEIR. |
 | `miracl` | CC-BY-SA-4.0 | corpus commit `d921ec7e`, topics commit `5be20db9` | Sixteen Wikipedia-language slices. Packaging is tagged Apache-2.0, but the passage text is Wikipedia's, so its licence is what is recorded. |
 | `longbench-v2` | Apache-2.0 | commit `2b48e494` | Long-context multiple choice, one inline context per question. |
+| `wixqa` | MIT | commit `d662dc42` | Fetches. 6,221 help-center articles and 400 questions. |
+| `techqa` | Apache-2.0 | commit `0b5bbc84` | Fetches. 28,481 IBM technotes and 610 answerable questions. |
 
-Every adapter above is download-only, the same as `crag`. Fetching the data,
-whatever the licence allows, stays the user's own act. Each adapter's
-`build` refuses and names the source, the pinned revision, and the licence.
+`wixqa` and `techqa` fetch when you run the command. You download the other sets
+yourself. Their `build` stops and shows the source, the pinned revision, and the
+licence. This repository bundles no data from any adapter.
+
+## WixQA and TechQA fetch with one command
+
+```bash
+kb-arena datasets --name wixqa --destination datasets/wixqa
+kb-arena datasets --name techqa --destination datasets/techqa
+```
+
+The command writes `raw/`, `questions/` and `source-manifest.json`. Then it
+prints the three commands that give a BM25 score. It downloads over https with a
+timeout and a size cap. It checks the SHA-256 of each file before it reads the
+file. If a step fails, the command does not write a corpus. It does not
+overwrite a corpus that is already there.
+
+If you have the files already, add `--source DIR`. The command still checks the
+digests. The folder must use these file names:
+
+| Adapter | File in `--source` | File in the dataset repository |
+|---|---|---|
+| `wixqa` | `corpus.jsonl` | `wix_kb_corpus/wix_kb_corpus.jsonl` |
+| `wixqa` | `expert.jsonl` | `wixqa_expertwritten/test.jsonl` |
+| `wixqa` | `simulated.jsonl` | `wixqa_simulated/test.jsonl` |
+| `techqa` | `corpus.zip` | `corpus.zip` |
+| `techqa` | `train.json` | `train.json` |
+
+The manifest holds one `checksum_sha256` for all the files. It is the SHA-256 of
+the `shasum -a 256` output for the files, in the order of the table.
+
+[WixQA](https://huggingface.co/datasets/Wix/WixQA) (Cohen et al., 2025,
+[arXiv:2505.08643](https://arxiv.org/abs/2505.08643)) has 200 questions written by Wix support
+experts and 200 questions from customer chatbot dialogues. For the chatbot split, a language model
+rewrote the dialogues into questions and Wix experts validated the result. The adapter sets
+`human-reviewed` on the expert-written split, leaves the chatbot split's review status as
+`unspecified`, and omits the synthetic split.
+
+[TechQA-RAG-Eval](https://huggingface.co/datasets/nvidia/TechQA-RAG-Eval) is NVIDIA's packaging of
+[IBM's TechQA](https://github.com/ibm/techqa). The adapter uses the 610 answerable questions in
+NVIDIA's `train.json`. It leaves their review status as `unspecified`.
+
+Each question lists whole documents in `source_refs`, so the score counts a hit
+when the document matches.
 
 Revisions marked "commit" are the dataset's own Hugging Face repository
 commit hash, read from that repository's own API. `beir-scifact` pins the
@@ -93,7 +136,8 @@ field instead.
 Subclass `DatasetAdapter`, provide `name`, `manifest_template` and `build`, and
 register it in `kb_arena/adapters/__init__.py`. The base class carries the
 licence check, the checksum check and the digest helper, so an adapter cannot
-skip them by leaving them out.
+skip them by leaving them out. For a set that fetches, subclass
+`FetchingAdapter`. Give it `files` and `write_corpus`, not `build`.
 
 Tests live in `tests/adapters/` and commit no data. A dataset large enough to be
 worth adapting is too large to commit, so the fixtures are small files written

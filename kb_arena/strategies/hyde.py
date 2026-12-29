@@ -54,7 +54,7 @@ class HydeStrategy(Strategy):
         empty rewrite would still return chunks that look like a real result.
         """
         resp = await self._get_llm().generate(
-            query=question, context="", system_prompt=HYDE_SYSTEM_PROMPT
+            query=question, context="", system_prompt=HYDE_SYSTEM_PROMPT, purpose="retrieval"
         )
         if not resp.text.strip():
             raise ValueError("HyDE rewrite returned an empty hypothetical document")
@@ -77,12 +77,17 @@ class HydeStrategy(Strategy):
 
         gen_start = time.perf_counter()
         resp = await self._get_llm().generate(
-            query=question, context=context, system_prompt=SYSTEM_PROMPT
+            query=question, context=context, system_prompt=SYSTEM_PROMPT, purpose="answer"
         )
         gen_ms = (time.perf_counter() - gen_start) * 1000
 
         trace = RetrievalTrace(
-            query=question, retrieved=chunks, latency_ms=retrieval_ms, top_k=top_k
+            query=question,
+            retrieved=chunks,
+            latency_ms=retrieval_ms,
+            top_k=top_k,
+            retrieval_tokens=rewrite_tokens,
+            retrieval_cost_usd=rewrite_cost,
         )
         total_tokens = rewrite_tokens + candidate.tokens_used + resp.total_tokens
         total_cost = rewrite_cost + candidate.cost_usd + resp.cost_usd
