@@ -2,7 +2,7 @@
 
 <!-- mcp-name: io.github.xmpuspus/kb-arena -->
 
-Compare retrieval architectures on your own documentation and choose with evidence.
+Compare retrieval methods on public support questions and your own documents.
 
 [![PyPI](https://img.shields.io/pypi/v/kb-arena)](https://pypi.org/project/kb-arena/)
 [![Python](https://img.shields.io/pypi/pyversions/kb-arena)](https://pypi.org/project/kb-arena/)
@@ -10,20 +10,46 @@ Compare retrieval architectures on your own documentation and choose with eviden
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![DOI](https://zenodo.org/badge/1182030516.svg)](https://zenodo.org/badge/latestdoi/1182030516)
 
-KB Arena runs the same corpus and question set through 19 built-in retrieval strategies,
-lexical, dense, graph, hybrid, hierarchical, reranked, and more. It records retrieval quality,
-answer quality, latency, cost, and run artifacts, so you can decide which design fits your data
-before you build on it.
+Start with public support questions. Replay the saved rankings to see how often each method
+found the documents listed in the answer key. Use the same question set when you compare
+retrieval methods on your own documentation.
 
-Use it before you commit to a retrieval architecture, or as a regression lab after your corpus,
-chunking, model, or index changes.
+KB Arena offers 19 built-in strategies and records retrieval quality, answer quality, latency,
+and cost. Use it to choose an architecture or check for regressions after a change to your
+corpus, model, or index.
 
-![kb-arena 0.11.0 ingests the aws-compute corpus, builds a BM25 index, scores retrieval, and checks the evidence bundle, with no API key](https://raw.githubusercontent.com/xmpuspus/kb-arena/main/docs/demo.gif)
+![Replay saved rankings for the public support study](https://raw.githubusercontent.com/xmpuspus/kb-arena/main/docs/demo.gif)
 
-## Explore a checked result
+## Replay the public support study
 
-The packaged demo uses precomputed AWS Compute results. It needs no API key, Docker service, or
-Neo4j instance.
+From a source checkout, Python 3 can rescore the saved rankings without downloading a dataset or
+calling a model.
+
+```bash
+python3 studies/2026-12/replay.py
+```
+
+The replay scores saved single-search rankings for WixQA and TechQA. The original agent run
+stopped after 251 of 2,400 planned retrieval sessions. The [study notes and protocol](https://github.com/xmpuspus/kb-arena/blob/main/studies/2026-12/README.md)
+explain the separate samples and what the evidence covers.
+
+Install KB Arena to build a new BM25 index and score it against WixQA's document labels.
+
+```bash
+pip install kb-arena
+kb-arena datasets --name wixqa --destination datasets/wixqa
+kb-arena ingest datasets/wixqa/raw --corpus wixqa
+kb-arena build-vectors --corpus wixqa --strategy bm25
+kb-arena retriever-lab --corpus wixqa --strategies bm25 --top-k 5
+```
+
+The dataset command downloads pinned source files. The BM25 commands run locally without an API
+key. The [getting-started guide](https://github.com/xmpuspus/kb-arena/blob/main/docs/getting-started.md)
+explains the two WixQA question sets.
+
+## Explore the packaged dashboard
+
+The dashboard demo uses precomputed AWS Compute results and runs locally without a provider.
 
 ```bash
 pip install kb-arena
@@ -137,7 +163,7 @@ methods cannot retrieve useful context.
 
 ### Replay dated evidence offline
 
-From a source checkout or a release after 0.11.0, run
+From a source checkout or KB Arena 0.12.0, run
 `python -m kb_arena.benchmark.dated_replay` for 24 synthetic cases
 with source-level receipts. It checks whether evidence was observable
 at the cutoff and applicable on the date asked about, not whether a

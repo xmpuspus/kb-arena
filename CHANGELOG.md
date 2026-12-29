@@ -4,6 +4,8 @@ All notable changes to KB Arena.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 ### Fixed
 - A question whose only labels are section-level `source_refs` scored 0.0, even
   when the retriever returned its section. On a fresh 0.11.0 install, BM25 found
@@ -12,9 +14,9 @@ All notable changes to KB Arena.
 - Retriever Lab now says how it scored. Each record has a `match_level`:
   "chunk", "section", "document" or "unscored". The console says "scored without
   chunk labels" when a fallback ran.
-- A question without ground truth stays out of the means. When Retriever Lab
-  cannot score any question, it prints "cannot score" and exits 3. The means are
-  then `null`, not 0.0.
+- Retriever Lab and `optimize` exclude questions without ground truth from
+  retrieval means. When Retriever Lab cannot score any question, it prints
+  "cannot score" and exits 3. The means read `null`.
 - Retriever Lab and `optimize` blanked every model call. HyDE and Multi-Query
   skipped their rewrite, Agentic skipped its judge, Hybrid skipped its router
   call, and QISS skipped its split (`KB_ARENA_QISS_DECOMPOSE`). Both commands
@@ -28,8 +30,10 @@ All notable changes to KB Arena.
 - A section reference also matches QnA Pairs chunk ids, and HTTP retriever
   chunks through `source_doc_id` and `source_section_id`. A reference that ends
   in `::` counts as the document.
-- The regression gate and the evidence bundle accept a whole run that has
-  unscored questions.
+- The regression gate and the evidence bundle check the question rows before
+  accepting a run with unscored questions.
+- Run manifests omit the Git revision if the working tree check fails. The
+  dashboard labels partial Retriever Lab results when the cost cap stops a run.
 - An Ollama call costs zero.
 
 ### Changed
@@ -46,6 +50,10 @@ All notable changes to KB Arena.
   Lab and `optimize` skip.
 
 ### Added
+- Fetch pinned WixQA and TechQA corpora with `kb-arena datasets`. Use
+  `--source` to check and ingest files you already downloaded.
+- Python replay for saved single-search rankings from the December support
+  study. The study records the interrupted agent runs separately.
 - Added a dated evidence replay. It rebuilds BM25 from the documents that
   existed at a cutoff date.
 - Added a strict mode to the regression gate. It refuses a baseline that

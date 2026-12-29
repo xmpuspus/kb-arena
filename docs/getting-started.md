@@ -1,6 +1,39 @@
 # Getting started
 
-## Explore the packaged sample
+## Replay the public support study
+
+Run the replay from a source checkout.
+
+```bash
+python3 studies/2026-12/replay.py
+```
+
+The replay scores saved single-search rankings on WixQA and TechQA using the Python standard
+library. It runs without a provider, an index build, or a dataset download. The
+[study notes](../studies/2026-12/README.md) describe the source labels and the interrupted agent run.
+
+## Run BM25 against WixQA
+
+```bash
+pip install kb-arena
+kb-arena datasets --name wixqa --destination datasets/wixqa
+kb-arena ingest datasets/wixqa/raw --corpus wixqa
+kb-arena build-vectors --corpus wixqa --strategy bm25
+kb-arena retriever-lab --corpus wixqa --strategies bm25 --top-k 5
+```
+
+The dataset command fetches pinned files from Hugging Face. For files you already have, see
+[the dataset guide](datasets.md) for `--source`. The remaining commands use local files and run
+without a model account. Retriever Lab reports document-level matches because WixQA supplies
+document references.
+
+WixQA has 200 questions written by support experts and 200 from customer chatbot dialogues. A
+language model rewrote the dialogues into questions, which experts then validated.
+
+These commands measure the package's BM25 implementation. The study replay uses rankings saved
+from its own search scripts.
+
+## Explore the packaged dashboard
 
 ```bash
 pip install kb-arena

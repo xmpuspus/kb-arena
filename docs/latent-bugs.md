@@ -139,15 +139,28 @@ that step. `tests/test_retrieval_time_calls_acceptance.py` holds the contract.
 
 ## Open, found by the review of the section-reference scoring
 
-### `benchmark` and `optimize` count an unscored question as 0.0
+### `benchmark` counts an unscored question as 0.0
 
-The tools cannot score a question that lacks both `expected_chunks` and `source_refs`. Retriever Lab
-leaves it out of the means. `kb_arena/benchmark/runner.py` and `_score_trial` in
-`kb_arena/benchmark/optimizer.py` still add its zeros to their means. With three hits and one such
-question, the lab reports Recall@5 1.0, and the other two commands report 0.75.
+Without chunk labels or source references, retrieval quality is unknown. Retriever Lab and
+`optimize` exclude those questions from retrieval means. `kb_arena/benchmark/runner.py` still adds
+their zeros when it reports retrieval quality from `benchmark`.
 
 ### A QISS benchmark row omits the cost of the split
 
 `_maybe_decompose` in `kb_arena/strategies/quantum/qiss.py` drops the usage of its model call. With
 `KB_ARENA_QISS_DECOMPOSE` on, `kb-arena benchmark` reports a lower cost than the run spent, and its
 cost cap does not count that call. Retriever Lab counts it.
+
+## Found during preparation for the December support study
+
+### Built-in BM25 splits on whitespace
+
+`kb_arena/strategies/bm25.py` lowercases text and splits on whitespace for both indexing and
+querying. Punctuation can make two uses of the same term produce different tokens. A tokenizer
+change means rebuilding BM25 indexes and rerunning the affected baselines.
+
+### Git status timeouts could make a dirty checkout look clean
+
+The manifest reader treated a two-second Git status timeout as confirmation that the tracked
+files matched the commit. The status command could also leave an optional index lock behind.
+The manifest now leaves the Git revision unrecorded when it cannot inspect the working tree.

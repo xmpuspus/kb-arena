@@ -94,12 +94,16 @@ digests. The folder must use these file names:
 The manifest holds one `checksum_sha256` for all the files. It is the SHA-256 of
 the `shasum -a 256` output for the files, in the order of the table.
 
-WixQA is from Cohen et al. 2025 (arXiv 2505.08643). The adapter leaves out the
-machine-written `wixqa_synthetic` split. It marks the expert-written questions
-`human-reviewed`, because the dataset card says Wix support experts wrote them.
-TechQA-RAG-Eval is NVIDIA's packaging of
-[IBM's TechQA](https://github.com/ibm/techqa). All other questions keep the
-review status `unspecified`.
+[WixQA](https://huggingface.co/datasets/Wix/WixQA) (Cohen et al., 2025,
+[arXiv:2505.08643](https://arxiv.org/abs/2505.08643)) has 200 questions written by Wix support
+experts and 200 questions from customer chatbot dialogues. For the chatbot split, a language model
+rewrote the dialogues into questions and Wix experts validated the result. The adapter sets
+`human-reviewed` on the expert-written split, leaves the chatbot split's review status as
+`unspecified`, and omits the synthetic split.
+
+[TechQA-RAG-Eval](https://huggingface.co/datasets/nvidia/TechQA-RAG-Eval) is NVIDIA's packaging of
+[IBM's TechQA](https://github.com/ibm/techqa). The adapter uses the 610 answerable questions in
+NVIDIA's `train.json`. It leaves their review status as `unspecified`.
 
 Each question lists whole documents in `source_refs`, so the score counts a hit
 when the document matches.
