@@ -133,20 +133,21 @@ function MetricsCard({ strategy, m, topK }: { strategy: string; m: StrategySumma
   );
 }
 
-function ChunkRow({ item }: { item: RetrievedItem }) {
+function ChunkRow({ item, scored }: { item: RetrievedItem; scored: boolean }) {
+  const hit = scored && item.is_hit;
   return (
     <div
       className="flex items-center gap-3 border rounded-lg px-3 py-2 text-sm"
       style={{
-        background: item.is_hit ? "rgba(34, 197, 94, 0.05)" : "var(--card)",
-        borderColor: item.is_hit ? "rgba(34, 197, 94, 0.4)" : "var(--border)",
+        background: hit ? "rgba(34, 197, 94, 0.05)" : "var(--card)",
+        borderColor: hit ? "rgba(34, 197, 94, 0.4)" : "var(--border)",
       }}
     >
       <span
         className="font-mono text-xs px-2 py-0.5 rounded"
         style={{
-          background: item.is_hit ? "rgba(34, 197, 94, 0.15)" : "var(--background)",
-          color: item.is_hit ? "rgb(22, 163, 74)" : "var(--muted)",
+          background: hit ? "rgba(34, 197, 94, 0.15)" : "var(--background)",
+          color: hit ? "rgb(22, 163, 74)" : "var(--muted)",
         }}
       >
         #{item.rank}
@@ -158,7 +159,7 @@ function ChunkRow({ item }: { item: RetrievedItem }) {
         {item.score.toFixed(3)}
       </span>
       <span className="text-xs uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-        {item.is_hit ? "hit" : "miss"}
+        {!scored ? "unscored" : hit ? "hit" : "miss"}
       </span>
     </div>
   );
@@ -446,7 +447,7 @@ export default function RetrieverLabPage() {
                       </span>
                     ) : row.match_level === "unscored" ? (
                       <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
-                        unscored: this question has no answer section
+                        Unscored because this question lacks reference labels
                       </span>
                     ) : (
                       <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
@@ -473,7 +474,11 @@ export default function RetrieverLabPage() {
                         </span>
                       )}
                       {row.retrieved.map((it) => (
-                        <ChunkRow key={`${row.strategy}-${it.rank}-${it.chunk_id}`} item={it} />
+                        <ChunkRow
+                          key={`${row.strategy}-${it.rank}-${it.chunk_id}`}
+                          item={it}
+                          scored={row.match_level !== "unscored"}
+                        />
                       ))}
                     </div>
                   )}

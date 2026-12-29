@@ -1,5 +1,7 @@
 """Offline checks for the study snapshots."""
 
+import gzip
+import json
 import random
 import runpy
 from pathlib import Path
@@ -32,7 +34,9 @@ def test_replay_uses_distinct_hits_in_the_first_five_and_paired_differences():
 
 
 def test_changed_snapshot_is_rejected(tmp_path):
-    changed = tmp_path / "rankings.json"
-    changed.write_text("{}")
+    changed = tmp_path / "rankings.json.gz"
+    data = replay["load"]()
+    data["one_search"][0]["dense"] = ["different-document"]
+    changed.write_bytes(gzip.compress(json.dumps(data).encode()))
     with pytest.raises(ValueError, match="differ"):
         replay["load"](changed)

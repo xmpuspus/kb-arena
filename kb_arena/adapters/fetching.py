@@ -140,13 +140,19 @@ class FetchingAdapter(DatasetAdapter):
     def _gather(self, staged: Path, source: Path | None) -> dict[str, Path]:
         paths = {}
         for pinned in self.files:
+            path = staged / pinned.name
             if source is None:
-                path = staged / pinned.name
                 download(pinned.url, path, pinned.max_bytes)
             else:
-                path = source / pinned.name
-                if not path.is_file():
+                local = source / pinned.name
+                if not local.is_file():
                     raise FetchError(f"{source} has no file named {pinned.name}")
+                # Parse the same private copy whose digest we verify below.
+                with local.open("rb") as reader, path.open("xb") as writer:
+                    while block := reader.read(1024 * 1024):
+                        if writer.tell() + len(block) > pinned.max_bytes:
+                            raise FetchError(f"{local} is larger than {pinned.max_bytes} bytes")
+                        writer.write(block)
             self.verify(path, pinned.sha256)
             paths[pinned.name] = path
         return paths

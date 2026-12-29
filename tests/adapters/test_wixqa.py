@@ -121,6 +121,26 @@ def test_a_good_build_writes_a_corpus_and_its_manifest(tmp_path, monkeypatch, so
     assert [p.name for p in destination.parent.iterdir()] == ["wixqa"]
 
 
+def test_local_source_changes_after_verification_do_not_change_the_build(
+    tmp_path, source, monkeypatch
+):
+    adapter = WixQAAdapter()
+    verify = adapter.verify
+
+    def change_original(path, expected):
+        verify(path, expected)
+        if path.name == "corpus.jsonl":
+            (source / "corpus.jsonl").write_text(
+                _jsonl([{**ARTICLES[0], "contents": "edited"}, *ARTICLES[1:]])
+            )
+
+    monkeypatch.setattr(adapter, "verify", change_original)
+    destination = tmp_path / "wixqa"
+    adapter.build(destination, source=source)
+    assert "edited" in (source / "corpus.jsonl").read_text()
+    assert ARTICLES[0]["contents"] in (destination / "raw/connecting-a-domain.md").read_text()
+
+
 def test_duplicate_slugs_get_a_suffix(tmp_path, source):
     destination = tmp_path / "wixqa"
 
