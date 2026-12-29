@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -12,11 +13,15 @@ ACTION = (
     Path(__file__).resolve().parents[1]
     / ".github/actions/retrieval-regression-gate/compare_metric.py"
 )
+IDS = ["first", "second", "third"]
+IDS_HASH = hashlib.sha256(json.dumps(IDS).encode()).hexdigest()
 IDENTITY = {
     "question_split": "all",
     "question_count": 3,
     "top_k": 5,
     "question_set_fingerprint": "a" * 12,
+    "question_ids_fingerprint": IDS_HASH,
+    "scored_question_ids_fingerprint": IDS_HASH,
     "qrels_fingerprint": "b" * 12,
     "corpus_input_fingerprint": "c" * 64,
     "chunk": {"tokens": 500, "overlap_tokens": 50},
@@ -33,6 +38,10 @@ def _command(tmp_path, baseline_inputs, manifest, *, strict=True, result=None):
     base.write_text(json.dumps(baseline))
     run = {
         "manifests": {"demo": manifest},
+        "questions": [
+            {"corpus": "demo", "strategy": "bm25", "question_id": qid, "match_level": "section"}
+            for qid in IDS
+        ],
         "corpora": {
             "demo": {
                 "bm25": (

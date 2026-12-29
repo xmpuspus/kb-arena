@@ -19,6 +19,8 @@ its own capture environment below.
 Run `vhs docs/tapes/hero-demo.tape` from the project root. The recording uses
 Python 3.12 and the saved rankings in `studies/2026-12/rankings.json.gz`.
 After recording, run `gifsicle -O3 --colors 64 -b docs/demo-support.gif`.
+The [0.12.0 release](https://github.com/xmpuspus/kb-arena/releases/tag/v0.12.0)
+includes the resulting GIF.
 
 - `docs/demo-support.gif` has 93 frames at 1280 by 720 pixels and runs for 15.64 seconds.
 - SHA-256 is `dbeccb61389c878e87314924255c034db201db5ae28847b6c5c0b34911d1f69c`.
