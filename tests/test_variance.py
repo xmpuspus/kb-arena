@@ -118,6 +118,8 @@ def test_two_keys_never_share_a_spread():
         ("hybrid", "openai_fast_model", "router-a", "router-b"),
         ("qiss", "qiss_decompose", False, True),
         ("qiss", "qiss_fanout", 4, 6),
+        ("multi_query", "multi_query_n", 1, 3),
+        ("splade", "splade_top_terms", 64, 256),
     ],
 )
 def test_retrieval_settings_separate_lab_repeats(

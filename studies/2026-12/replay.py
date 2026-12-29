@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import fmean
 
 DATA = Path(__file__).with_name("rankings.json.xz")
+PACKED_SHA256 = "ec8f07185832ac485304149168735209f3c17795ccc35ea5db73c16bf533b0e8"
 SHA256 = "af842b2baf7b83f30d16a27fa93e525f2571d979c2213c11f61950006f44ee29"
 SEED = 20261222
 METHODS = ("bm25", "dense", "hybrid")
@@ -30,8 +31,12 @@ def gap(left, right, draws=10_000):
 
 
 def load(path=DATA):
+    with path.open("rb") as stream:
+        packed = stream.read(68_504 + 1)
+    if hashlib.sha256(packed).hexdigest() != PACKED_SHA256:
+        raise ValueError("The saved rankings differ from the December snapshot.")
     try:
-        raw = lzma.decompress(path.read_bytes())
+        raw = lzma.decompress(packed)
     except lzma.LZMAError as exc:
         raise ValueError("The saved rankings differ from the December snapshot.") from exc
     if hashlib.sha256(raw).hexdigest() != SHA256:

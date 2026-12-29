@@ -116,8 +116,7 @@ def _preflight(
             )
         elif llm_provider not in {"anthropic", "openai", "ollama"}:
             errors.append(
-                f"Unknown KB_ARENA_LLM_PROVIDER={llm_provider!r}. "
-                "Valid: anthropic, ollama, openai."
+                f"Unknown KB_ARENA_LLM_PROVIDER={llm_provider!r}. Valid: anthropic, ollama, openai."
             )
 
     if needs_embeddings:
@@ -517,7 +516,7 @@ def benchmark(
                 # A NaN compares false against every threshold and an emptied
                 # table skips the comparison, so both would have printed PASS.
                 console.print(
-                    f"[red]FAIL: {strategy_name} has no readable accuracy " f"(run {run_id})[/red]"
+                    f"[red]FAIL: {strategy_name} has no readable accuracy (run {run_id})[/red]"
                 )
                 failed = True
                 continue
@@ -767,7 +766,7 @@ def run(
     base = Path(settings.datasets_path) / corpus
     if not base.exists():
         console.print(
-            f"[red]Corpus directory not found: {base}\n" f"Run: kb-arena init-corpus {corpus}[/red]"
+            f"[red]Corpus directory not found: {base}\nRun: kb-arena init-corpus {corpus}[/red]"
         )
         raise typer.Exit(1)
 
@@ -1975,6 +1974,9 @@ def datasets_command(
 
     from pathlib import Path as _Path
 
+    if adapter.fetches and _Path(destination).resolve().name == "all":
+        console.print("[red]The corpus name 'all' is reserved. Choose another directory.[/red]")
+        raise typer.Exit(1)
     try:
         adapter.check_destination(_Path(destination), _Path.cwd())
         options = {"source": _Path(source)} if source and adapter.fetches else {}

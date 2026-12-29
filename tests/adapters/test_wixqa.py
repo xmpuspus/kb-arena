@@ -330,6 +330,17 @@ def test_the_commands_name_the_datasets_path_when_it_differs(tmp_path, monkeypat
     assert "--corpus wix " in result.output
 
 
+def test_reserved_corpus_name_is_rejected_before_download(tmp_path, source):
+    destination = tmp_path / "all"
+    result = CliRunner().invoke(
+        app,
+        ["datasets", "--name", "wixqa", "--destination", str(destination), "--source", str(source)],
+    )
+    assert result.exit_code == 1
+    assert "reserved" in result.output
+    assert not destination.exists()
+
+
 def test_the_command_reports_a_wrong_digest_without_a_traceback(tmp_path, source):
     (source / "corpus.jsonl").write_text("changed\n")
 

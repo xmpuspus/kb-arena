@@ -130,7 +130,7 @@ def generation_identity() -> dict[str, str]:
 
 
 def retrieval_identity() -> dict[str, Any]:
-    """Settings that change Hybrid routing or QISS retrieval."""
+    """Record retrieval settings that can change the ranking between runs."""
     provider = settings.llm_provider
     routing_model = {
         "anthropic": settings.fast_model,
@@ -139,6 +139,16 @@ def retrieval_identity() -> dict[str, Any]:
     }.get(provider, "")
     return {
         "hybrid_router": {"provider": provider, "model": routing_model},
+        "multi_query_n": settings.multi_query_n,
+        "sqr_fanout": settings.sqr_fanout,
+        "sqr_n_qubits": settings.sqr_n_qubits,
+        "sqr_shots": settings.sqr_shots,
+        "late_interaction_fanout": settings.late_interaction_fanout,
+        "late_interaction_model": settings.late_interaction_model,
+        "splade_model": settings.splade_model,
+        "splade_top_terms": settings.splade_top_terms,
+        "reranker_backend": settings.reranker_backend,
+        "reranker_model": settings.reranker_model,
         "qiss": {
             "fanout": max(settings.qiss_fanout, 1),
             "decompose": settings.qiss_decompose,
