@@ -99,3 +99,12 @@ limit, failed launch or interrupted process leaves an item pending. A
 session that reaches its protocol timeout counts as a miss. The 900-second
 limit replaces the first 420 seconds for the repeated comparison.
 Run one session at a time and omit comparisons of elapsed time.
+
+Treat the 251 rows as historical. They lack the source and runtime records
+needed for the new comparison. Start a fresh results directory. The runner
+checks document text, questions, labels and script contents, including the
+embedding revision. It rejects mixed CLI versions and resolved models.
+
+The index endpoint includes the same study digest. An exam folder separates
+the documents from the labels. File path checks take place after each call
+and do not isolate the process.

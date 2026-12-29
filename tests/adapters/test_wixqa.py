@@ -211,6 +211,25 @@ def test_a_failed_download_leaves_nothing_behind(tmp_path, monkeypatch, source):
     assert list(destination.parent.iterdir()) == []
 
 
+def test_interruption_before_publish_leaves_empty_destination_retryable(
+    tmp_path, source, monkeypatch
+):
+    destination = tmp_path / "wixqa"
+    destination.mkdir()
+
+    def interrupt(path, target):
+        assert target == destination
+        assert {p.name for p in path.iterdir()} == {"raw", "questions", "source-manifest.json"}
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", interrupt)
+        with pytest.raises(InterruptedError):
+            WixQAAdapter().build(destination, source=source)
+    assert not list(destination.iterdir())
+    assert WixQAAdapter().build(destination, source=source).documents == 4
+
+
 def test_an_existing_corpus_is_not_overwritten(tmp_path, source):
     destination = tmp_path / "wixqa"
     (destination / "questions").mkdir(parents=True)

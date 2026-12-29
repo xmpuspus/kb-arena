@@ -9,12 +9,14 @@ Fetch the two corpora first:
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import random
 import subprocess
 import sys
-from contextlib import contextmanager
+import tempfile
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -100,6 +102,39 @@ def read_rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
+def save_rows(path: Path, rows: list[dict]) -> None:
+    """Replace the checkpoint only after the full next batch is on disk."""
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        staged = Path(folder) / path.name
+        with staged.open("w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row) + "\n")
+        staged.replace(path)
+
+
+def digest(data) -> str:
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def study_id(corpus: str, docs: list[dict] | None = None) -> str:
+    """Cover the texts, question labels, prompts and index configuration."""
+    scripts = Path(__file__).parent
+    sources = {path.name: path.read_text() for path in sorted(scripts.glob("*.py"))}
+    return digest(
+        [corpus, load_docs(corpus) if docs is None else docs, real_questions(corpus), sources]
+    )
+
+
+def check_run(rows: list[dict], identity: str) -> None:
+    if any(row.get("study_id") != identity for row in rows):
+        raise ValueError("Study inputs changed or lack provenance. Use a fresh results directory.")
+    runtimes = {
+        (r.get("resolved_model"), r.get("cli_version")) for r in rows if r.get("error") != "timeout"
+    }
+    if len(runtimes) > 1 or any(not model or not version for model, version in runtimes):
+        raise ValueError("Missing or inconsistent model and CLI versions in study results")
+
+
 def unique_rows(rows: list[dict], *fields: str) -> dict[tuple, dict]:
     indexed = {}
     for row in rows:
@@ -126,13 +161,14 @@ class StudyInterruptedError(RuntimeError):
 
 @contextmanager
 def exclusive_run():
-    WORK.mkdir(parents=True, exist_ok=True)
-    with (WORK / "study.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise StudyInterruptedError("Another study command is already running") from exc
-        RESULTS.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        for folder in sorted({WORK.resolve(), RESULTS.resolve()}):
+            folder.mkdir(parents=True, exist_ok=True)
+            lock = stack.enter_context((folder / "study.lock").open("a"))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise StudyInterruptedError("Another study command is already running") from exc
         yield
 
 

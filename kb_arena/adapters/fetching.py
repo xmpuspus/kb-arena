@@ -22,8 +22,6 @@ from kb_arena.adapters.base import DatasetAdapter
 from kb_arena.models.adapter import DatasetManifest
 from kb_arena.models.benchmark import GroundTruth, Question
 
-_OUTPUTS = ("raw", "questions", "source-manifest.json")
-
 
 class FetchError(RuntimeError):
     """The data did not arrive, or is not safe to unpack."""
@@ -102,17 +100,16 @@ class FetchingAdapter(DatasetAdapter):
         """
 
     def build(self, destination: Path, source: Path | None = None) -> DatasetManifest:
-        taken = [name for name in _OUTPUTS if (destination / name).exists()]
-        if taken:
-            raise FetchError(
-                f"{destination} already holds {', '.join(taken)}. Remove it, or name "
-                "another --destination."
-            )
+        if destination.is_symlink() or (
+            destination.exists() and (not destination.is_dir() or any(destination.iterdir()))
+        ):
+            raise FetchError(f"{destination} already holds data. Choose an empty --destination.")
         destination.parent.mkdir(parents=True, exist_ok=True)
 
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=f".{self.name}-") as tmp:
-            staged = Path(tmp)
-            paths = self._gather(staged, source)
+            paths = self._gather(Path(tmp), source)
+            staged = Path(tmp) / "corpus"
+            staged.mkdir()
             (staged / "raw").mkdir()
             (staged / "questions").mkdir()
             documents, question_files = self.write_corpus(paths, staged / "raw")
@@ -137,9 +134,7 @@ class FetchingAdapter(DatasetAdapter):
                 manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
             )
 
-            destination.mkdir(exist_ok=True)
-            for name in _OUTPUTS:
-                (staged / name).rename(destination / name)
+            staged.rename(destination)
         return manifest
 
     def _gather(self, staged: Path, source: Path | None) -> dict[str, Path]:

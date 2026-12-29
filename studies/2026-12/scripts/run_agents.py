@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path, PurePath
 
@@ -25,10 +26,13 @@ from common import (
     WHAT,
     WORK,
     StudyInterruptedError,
+    check_run,
     claude,
     exclusive_run,
     read_rows,
     recall_at_5,
+    save_rows,
+    study_id,
     study_sample,
     unique_rows,
 )
@@ -67,8 +71,8 @@ def schema(with_files: bool) -> str:
     return json.dumps({"type": "object", "properties": fields, "required": list(fields)})
 
 
-def exam_folder(corpus: str, arm: str) -> tuple[Path, dict[str, str]]:
-    """A folder with the documents and nothing else, so no run can read an answer."""
+def exam_folder(corpus: str, arm: str, identity: str) -> tuple[Path, dict[str, str]]:
+    """Copy only documents. The runner checks reported file paths after each session."""
     folder = WORK / "exam" / corpus / arm
     raw = Path(settings.datasets_path) / corpus / "raw"
     if arm == "memory":
@@ -78,15 +82,29 @@ def exam_folder(corpus: str, arm: str) -> tuple[Path, dict[str, str]]:
     if not paths:
         raise StudyInterruptedError(f"No documents found for {corpus}")
     names = {title_filename(path) if arm == "files-titles" else path.name: path for path in paths}
-    if not (folder / "docs").exists():
-        (folder / "docs").mkdir(parents=True)
-        for name, path in names.items():
-            shutil.copyfile(path, folder / "docs" / name)
-    if {p.name for p in (folder / "docs").glob("*.md")} != names.keys():
-        raise StudyInterruptedError("The exam documents do not match the source filenames")
+    folder.mkdir(parents=True, exist_ok=True)
+    docs = folder / "docs"
+    if not docs.exists():
+        with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+            staged = Path(tmp) / "docs"
+            staged.mkdir()
+            for name, path in names.items():
+                shutil.copyfile(path, staged / name)
+            staged.rename(docs)
+    if (
+        docs.is_symlink()
+        or {p.name for p in docs.iterdir()} != names.keys()
+        or any(
+            (docs / name).is_symlink() or (docs / name).read_bytes() != path.read_bytes()
+            for name, path in names.items()
+        )
+    ):
+        raise StudyInterruptedError(
+            "Exam documents differ from the source. Use a fresh work directory."
+        )
     if arm == "index":
         script = folder / "search"
-        url = f"http://127.0.0.1:{PORTS[corpus]}/search"
+        url = f"http://127.0.0.1:{PORTS[corpus]}/search/{identity}"
         script.write_text(f'#!/bin/sh\nexec curl -sf -m 60 --data-binary "$*" {url}\n')
         script.chmod(0o755)
         subprocess.run([script, "test"], check=True, capture_output=True, timeout=65)
@@ -188,14 +206,17 @@ def validate_checkpoint(rows: list[dict], ids: set[str], arm: str) -> dict[tuple
 def run(corpus: str, arm: str, repeat: int, limit: int) -> None:
     out = RESULTS / f"agent-{corpus}-{arm}.jsonl"
     questions = study_sample(corpus)
-    done = validate_checkpoint(read_rows(out), {q["id"] for q in questions}, arm)
+    identity = study_id(corpus)
+    rows = read_rows(out)
+    check_run(rows, identity)
+    done = validate_checkpoint(rows, {q["id"] for q in questions}, arm)
     pending = [q for q in questions if (q["id"], repeat) not in done][:limit]
     if pending:
-        folder, names = exam_folder(corpus, arm)
-        with out.open("a", encoding="utf-8") as handle:
-            for q in pending:
-                handle.write(json.dumps(ask(q, corpus, arm, repeat, folder, names)) + "\n")
-                handle.flush()
+        folder, names = exam_folder(corpus, arm, identity)
+        for q in pending:
+            rows.append({**ask(q, corpus, arm, repeat, folder, names), "study_id": identity})
+            check_run(rows, identity)
+            save_rows(out, rows)
     print(f"{corpus} {arm} repeat {repeat}: saved {len(pending)} more rows")
 
 

@@ -18,10 +18,13 @@ from common import (
     WHAT,
     WORK,
     StudyInterruptedError,
+    check_run,
     claude,
     exclusive_run,
     load_docs,
     read_rows,
+    save_rows,
+    study_id,
     study_sample,
     unique_rows,
 )
@@ -40,12 +43,15 @@ SCHEMA = json.dumps(
 
 def main(corpus: str) -> None:
     docs = {d["id"]: d for d in load_docs(corpus)}
-    found = {
-        key[0]: row["found"]
-        for key, row in unique_rows(read_rows(RESULTS / f"one-search-{corpus}.jsonl"), "id").items()
-    }
+    identity = study_id(corpus, list(docs.values()))
+    rankings = read_rows(RESULTS / f"one-search-{corpus}.jsonl")
+    if not rankings or any(r.get("study_id") != identity for r in rankings):
+        raise ValueError("Rerun single search on the current study inputs")
+    found = {key[0]: row["found"] for key, row in unique_rows(rankings, "id").items()}
     out = RESULTS / f"one-search-answers-{corpus}.jsonl"
-    done = unique_rows(read_rows(out), "id", "arm")
+    rows = read_rows(out)
+    check_run(rows, identity)
+    done = unique_rows(rows, "id", "arm")
     if any(
         row["model"] != AGENT_MODEL or row["error"] not in (None, "timeout")
         for row in done.values()
@@ -80,10 +86,10 @@ def main(corpus: str) -> None:
         }
 
     jobs = [(q, arm) for q in study_sample(corpus) for arm in ARMS if (q["id"], arm) not in done]
-    with out.open("a", encoding="utf-8") as handle:
-        for q, arm in jobs:
-            handle.write(json.dumps(answer(q, arm)) + "\n")
-            handle.flush()
+    for q, arm in jobs:
+        rows.append({**answer(q, arm), "study_id": identity})
+        check_run(rows, identity)
+        save_rows(out, rows)
     rows = read_rows(out)
     print(corpus, len(rows), "answers,", sum(bool(r["error"]) for r in rows), "failed")
 

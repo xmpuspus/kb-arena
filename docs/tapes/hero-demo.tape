@@ -1,5 +1,5 @@
 # Run vhs docs/tapes/hero-demo.tape from a KB Arena checkout with Python 3.11+.
-Output docs/demo.gif
+Output docs/demo-support.gif
 Set FontSize 20
 Set Width 1280
 Set Height 720

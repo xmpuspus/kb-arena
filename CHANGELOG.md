@@ -6,6 +6,11 @@ All notable changes to KB Arena.
 
 ## [0.12.0] - 2026-12-29
 
+Rebuild retrieval baselines after upgrading. Section labels can now match
+chunks the scorer missed before, even when the ranks stay the same. Strict
+comparisons also check the IDs of all questions and the subset with scores.
+See [the action guide](docs/github-action.md) for the baseline fields.
+
 ### Fixed
 - A question whose only labels are section-level `source_refs` scored 0.0, even
   when the retriever returned its section. On a fresh 0.11.0 install, BM25 found

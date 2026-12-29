@@ -17,10 +17,11 @@ its own capture environment below.
 ## The December replay shows two pilots and one missed article
 
 Run `vhs docs/tapes/hero-demo.tape` from the project root. The recording uses
-Python 3.12 and the saved rankings in `studies/2026-12/rankings.json`.
+Python 3.12 and the saved rankings in `studies/2026-12/rankings.json.gz`.
+After recording, run `gifsicle -O3 --colors 64 -b docs/demo-support.gif`.
 
-- `docs/demo.gif` has 391 frames at 1280 by 720 pixels and runs for 15.64 seconds.
-- SHA-256 is `86aebc43b261cabd8e5bf6763bdeb434120d299980e4500bc108c4462203e5e3`.
+- `docs/demo-support.gif` has 93 frames at 1280 by 720 pixels and runs for 15.64 seconds.
+- SHA-256 is `dbeccb61389c878e87314924255c034db201db5ae28847b6c5c0b34911d1f69c`.
 - At 4.5 seconds the screen shows both analyses of the pilot timeout.
 - At 10.5 and 13.5 seconds the lists show the reference document for `wixqa-expert-036`.
 
@@ -52,20 +53,19 @@ Regenerate the HTML with `node scripts/render_benchmark_evidence.mjs`, then capt
 rows and three metrics match the JSON to three decimal places, and the interpretation limit remains
 visible at README size.
 
-## The social preview is one frame of the hero recording
+## The social preview preserves the earlier recording
 
-`docs/social-preview.png` shows the first comparison at 4.5 seconds.
-The crop keeps the results and the warning about answer quality.
+`docs/social-preview.png` shows a keyless run from `docs/demo.gif`.
 
 GitHub has no REST endpoint for the social preview. Upload it by hand:
 Settings, then General, then Social preview, then Edit, then Upload an image.
 Check the result by opening `https://opengraph.githubassets.com/1/xmpuspus/kb-arena`
 in a browser. GitHub caches that image, so the new one does not appear at once.
 
-Rebuild the file after a new hero recording:
+To make a preview of the December replay, run this command.
 
 ```
-ffmpeg -ss 4.5 -i docs/demo.gif -vf "crop=1280:640:0:0" -frames:v 1 -y docs/social-preview.png
+ffmpeg -ss 4.5 -i docs/demo-support.gif -vf "crop=1280:640:0:0" -frames:v 1 docs/support-preview.png
 ```
 
 ## The MCP recording shows a live server, not a printed transcript

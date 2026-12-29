@@ -88,7 +88,7 @@ results because the original run did not pin the exact embedding weights.
 
 ## What the snapshot lets you check
 
-[rankings.json](rankings.json) includes document IDs and references for the
+[rankings.json.gz](rankings.json.gz) includes document IDs and references for the
 1,010 questions and both agent lists for the pilot. The question-source
 pilot kept only per-question recall values in query order. Its replay checks
 arithmetic and pairs entries by position. It cannot reconstruct missing rankings.
@@ -109,6 +109,9 @@ The December 22 checkpoint has 134 Wix file sessions, 102 Wix index sessions,
 only part of the first repeat. The planned comparison needs 2,400 sessions
 before the title control and answer grading. The two pilots above use
 separate archives. They exclude results from the interrupted follow-up.
+
+The earlier rows lack the source and runtime records needed to resume.
+Start the repeated study in a fresh results directory.
 
 The [protocol](protocol.md) records the sampling and timeout changes.
 The follow-up needs complete repeats, a filename control, independently

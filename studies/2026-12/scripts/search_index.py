@@ -7,7 +7,6 @@ python search_index.py serve wixqa     # the search endpoint for the agent-with-
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import sys
 import time
@@ -15,9 +14,20 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import numpy as np
 import scipy.sparse as sp
-from common import PORTS, RESULTS, WORK, load_docs, real_questions, recall_at_5
+from common import (
+    PORTS,
+    RESULTS,
+    WORK,
+    exclusive_run,
+    load_docs,
+    real_questions,
+    recall_at_5,
+    save_rows,
+    study_id,
+)
 
 MODEL = "BAAI/bge-base-en-v1.5"
+REVISION = "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 CHUNK_WORDS, OVERLAP_WORDS = 220, 40
 STOP = set(
@@ -76,7 +86,7 @@ class Index:
         self.docs = load_docs(corpus)
         self.ids = [d["id"] for d in self.docs]
         self.bm25 = BM25([f"{d['title']} {d['title']} {d['text']}" for d in self.docs])
-        self.model = SentenceTransformer(MODEL)
+        self.model = SentenceTransformer(MODEL, revision=REVISION)
         texts, owner = [], []
         for i, doc in enumerate(self.docs):
             for chunk in chunks(doc):
@@ -87,7 +97,7 @@ class Index:
 
     def _embed(self, texts: list[str]) -> np.ndarray:
         """Embed once per text. The cache key is the text, so a changed corpus never reads stale."""
-        digest = hashlib.sha256("\0".join([MODEL, *texts]).encode()).hexdigest()[:16]
+        digest = hashlib.sha256("\0".join([MODEL, REVISION, *texts]).encode()).hexdigest()[:16]
         cache = WORK / f"vectors-{digest}.npy"
         if cache.exists():
             return np.load(cache)
@@ -114,26 +124,28 @@ class Index:
 
 def score(corpus: str) -> None:
     index = Index(corpus)
+    identity = study_id(corpus, index.docs)
     rows = []
     for q in real_questions(corpus).values():
         found = {m: [index.ids[i] for i in r[:5]] for m, r in index.search(q["question"]).items()}
         recall = {m: recall_at_5(q["needed"], ids) for m, ids in found.items()}
-        rows.append({"id": q["id"], "found": found, "recall5": recall})
+        rows.append({"id": q["id"], "found": found, "recall5": recall, "study_id": identity})
     RESULTS.mkdir(parents=True, exist_ok=True)
     out = RESULTS / f"one-search-{corpus}.jsonl"
-    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    save_rows(out, rows)
     for method in ("bm25", "dense", "hybrid"):
         print(corpus, method, len(rows), round(np.mean([r["recall5"][method] for r in rows]), 4))
 
 
 def serve(corpus: str) -> None:
     index = Index(corpus)
+    identity = study_id(corpus, index.docs)
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 15
 
         def do_POST(self):  # noqa: N802 - HTTP handler dispatches by verb
-            if self.path != "/search":
+            if self.path != f"/search/{identity}":
                 self.send_error(404)
                 return
             try:
@@ -165,4 +177,10 @@ def serve(corpus: str) -> None:
 
 
 if __name__ == "__main__":
-    {"score": score, "serve": serve}[sys.argv[1]](sys.argv[2])
+    if sys.argv[1] == "score":
+        with exclusive_run():
+            score(sys.argv[2])
+    elif sys.argv[1] == "serve":
+        serve(sys.argv[2])
+    else:
+        raise SystemExit("Expected score or serve")

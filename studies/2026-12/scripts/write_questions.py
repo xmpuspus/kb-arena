@@ -19,6 +19,7 @@ from common import (
     WORK,
     WRITER_MODEL,
     StudyInterruptedError,
+    check_run,
     claude,
     exclusive_run,
     load_docs,
@@ -27,6 +28,8 @@ from common import (
     read_rows,
     real_questions,
     recall_at_5,
+    save_rows,
+    study_id,
     unique_rows,
 )
 
@@ -94,12 +97,14 @@ def write(corpus: str) -> None:
 
     out = RESULTS / f"ai-questions-{corpus}.jsonl"
     existing = read_rows(out)
+    identity = study_id(corpus, docs)
+    check_run(existing, identity)
     done = validate_batches(existing, docs)
-    with out.open("a", encoding="utf-8") as handle:
-        for key in BATCH_KEYS:
-            if key not in done:
-                handle.write(json.dumps(batch(*key)) + "\n")
-                handle.flush()
+    for key in BATCH_KEYS:
+        if key not in done:
+            existing.append({**batch(*key), "study_id": identity})
+            check_run(existing, identity)
+            save_rows(out, existing)
     print(corpus, len(BATCH_KEYS) * PER_CALL, "questions written")
 
 
@@ -149,13 +154,13 @@ def score(corpus: str, old: Path | None) -> None:
 
     index = Index(corpus)
     real = list(real_questions(corpus).values())
-    sets = {"real people": real}
+    sets = {"released questions": real}
     if corpus == "wixqa":
-        sets["real people, expert-written split"] = [q for q in real if "-expert-" in q["id"]]
-        sets["real people, chat split"] = [q for q in real if "-chat-" in q["id"]]
-    batches = validate_batches(
-        read_rows(RESULTS / f"ai-questions-{corpus}.jsonl"), load_docs(corpus)
-    )
+        sets["expert-written split"] = [q for q in real if "-expert-" in q["id"]]
+        sets["simulated chat split"] = [q for q in real if "-chat-" in q["id"]]
+    rows = read_rows(RESULTS / f"ai-questions-{corpus}.jsonl")
+    check_run(rows, study_id(corpus, index.docs))
+    batches = validate_batches(rows, index.docs)
     if set(batches) != set(BATCH_KEYS):
         raise ValueError(f"Generated questions are incomplete for {corpus}")
     written = [row for batch in batches.values() for row in batch["rows"]]

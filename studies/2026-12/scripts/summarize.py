@@ -13,14 +13,16 @@ from common import (
     CORPORA,
     REPEATS,
     RESULTS,
+    check_run,
     exclusive_run,
     paired_gap,
     read_rows,
     recall_at_5,
+    study_id,
     study_sample,
     unique_rows,
 )
-from grade import answers, grade_sample, validate_grades
+from grade import answers, grade_sample, grading_id, validate_grades
 from run_agents import validate_checkpoint
 
 ARMS = {
@@ -59,11 +61,13 @@ def summarize(corpus: str) -> dict:
                 f"Incomplete comparison for {corpus} {arm}: {len(indexed)}/{len(expected)} rows"
             )
         agents[arm] = scored(rows)
+    identity = study_id(corpus)
+    check_run([row for rows in agents.values() for row in rows], identity)
     one = {
         key[0]: row
         for key, row in unique_rows(read_rows(RESULTS / f"one-search-{corpus}.jsonl"), "id").items()
     }
-    if set(ids) - one.keys():
+    if set(ids) - one.keys() or any(r.get("study_id") != identity for r in one.values()):
         raise ValueError(f"Incomplete one-search checkpoint for {corpus}")
     found = {a: by_question(rows, "recall5") for a, rows in agents.items()}
     for arm in ("bm25", "dense", "hybrid"):
@@ -90,8 +94,9 @@ def summarize(corpus: str) -> dict:
     if first_rows or second_rows:
         answer_rows = answers(corpus)
         for grader, rows in (("codex", first_rows), ("claude", second_rows)):
-            expected = {r["key"] for r in grade_sample(answer_rows, grader)}
-            if validate_grades(rows, expected) != expected:
+            selected = grade_sample(answer_rows, grader)
+            expected = {r["key"] for r in selected}
+            if validate_grades(rows, expected, grading_id(sample, selected, grader)) != expected:
                 raise ValueError(f"Incomplete grades for {corpus} {grader}")
     grades = defaultdict(list)
     for r in first_rows:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 from pathlib import Path
@@ -74,7 +75,8 @@ def export(results, archive, destination):
     for label, split in [("synthetic", "machine-written"), ("expert", "real, expert-written")]:
         scores[label] = {arm: [item[0] for item in exam[split][arm]] for arm in ("bm25", "dense")}
     data = {"one_search": rows, "pilot": pairs, "exam": scores}
-    destination.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+    raw = (json.dumps(data, separators=(",", ":")) + "\n").encode()
+    destination.write_bytes(gzip.compress(raw, mtime=0))
 
 
 if __name__ == "__main__":

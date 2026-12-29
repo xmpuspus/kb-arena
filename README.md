@@ -19,7 +19,7 @@ KB Arena offers 19 built-in strategies and records retrieval quality, answer qua
 and cost. Use it to choose an architecture or check for regressions after a change to your
 corpus, model, or index.
 
-![Replay saved rankings for the public support study](https://raw.githubusercontent.com/xmpuspus/kb-arena/main/docs/demo.gif)
+![Replay saved rankings for the public support study](https://raw.githubusercontent.com/xmpuspus/kb-arena/main/docs/demo-support.gif)
 
 ## Replay the public support study
 
