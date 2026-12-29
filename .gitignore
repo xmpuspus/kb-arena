@@ -63,6 +63,8 @@ datasets/*/raw/*.txt
 # `kb-arena datasets --name ...` fetches these two into the folder you choose.
 datasets/wixqa/
 datasets/techqa/
+datasets/.wixqa-*/
+datasets/.techqa-*/
 studies/*/results/
 studies/*/work/
 tmp/

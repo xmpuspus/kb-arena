@@ -5,7 +5,7 @@ from __future__ import annotations
 import statistics
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class GroundTruth(BaseModel):
@@ -53,6 +53,11 @@ class Question(BaseModel):
     reviewed_by: str = ""
     rationale: str = ""
     source_anchors: list[str] = Field(default_factory=list)
+
+    @field_validator("expected_chunks", "judged_negatives")
+    @classmethod
+    def _nonblank_labels(cls, values: list[str]) -> list[str]:
+        return [value for value in values if value.strip()]
 
 
 class RetrievalMetrics(BaseModel):

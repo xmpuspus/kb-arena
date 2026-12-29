@@ -90,6 +90,14 @@ def test_agent_deadline_counts_as_a_miss(study, tmp_path, monkeypatch):
     assert not row["recall5"]
 
 
+def test_timeout_after_provider_error_stays_pending(study):
+    init = {"type": "system", "subtype": "init", "model": "m", "claude_code_version": "1"}
+    output = json.dumps(init) + '\n{"type":"result","api_error_status":429}'
+    exc = subprocess.TimeoutExpired("claude", 900, output=output.encode())
+    with pytest.raises(study.common.StudyInterruptedError, match="provider"):
+        study.common.verify_started_timeout(exc, "m")
+
+
 def test_agent_deadline_before_start_keeps_the_question_pending(study, tmp_path, monkeypatch):
     def timed_out(*args, **kwargs):
         raise subprocess.TimeoutExpired("claude", 900, output=b'{"type":"system"')
@@ -260,7 +268,9 @@ def test_index_requires_receipt_from_successful_search(study, tmp_path, monkeypa
     assert query_copy.read_text() == "@support billing"
 
     def mock_agent(*_, search_receipt, **kwargs):
-        if os.environ.get("FAKE_SEARCH_STATUS") != "skip":
+        if os.environ.get("FAKE_SEARCH_STATUS") == "overlap":
+            search_receipt.write_text("start\nstart\n0\n0\n")
+        elif os.environ.get("FAKE_SEARCH_STATUS") != "skip":
             subprocess.run(
                 ["./search", "question"],
                 cwd=kwargs["cwd"],
@@ -281,6 +291,8 @@ def test_index_requires_receipt_from_successful_search(study, tmp_path, monkeypa
         runner.ask(_question("q"), "wixqa", "index", 1, folder, names)
     monkeypatch.setenv("FAKE_SEARCH_STATUS", "0")
     assert runner.ask(_question("q"), "wixqa", "index", 1, folder, names)["searches"] == 1
+    monkeypatch.setenv("FAKE_SEARCH_STATUS", "overlap")
+    assert runner.ask(_question("q"), "wixqa", "index", 1, folder, names)["searches"] == 2
 
 
 def test_embeddings_interruption_keeps_cache_retryable(study, tmp_path, monkeypatch):
@@ -384,6 +396,12 @@ def test_second_grader_keeps_its_runtime_and_rejects_mixed_batches(study, tmp_pa
     assert (first["resolved_model"], first["cli_version"]) == (grader.WRITER_MODEL, "1")
     grader.main("wixqa", "claude")
     assert len(study.common.read_rows(path)) == 2
+
+
+def test_automatic_grade_cannot_award_credit(study):
+    row = {"grading_id": "g", "key": "a", "grade": "correct", "automatic": True}
+    with pytest.raises(ValueError, match="empty answer"):
+        study.grade.validate_grades([row], {"a"}, "g", judged_keys=set())
 
 
 def test_agreement_excludes_automatically_graded_blank_answers(study):

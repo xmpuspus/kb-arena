@@ -112,6 +112,7 @@ class StrategyResult(BaseModel):
     row_count: int = 0
     row_digest: str = "none"
     rows_unidentified: bool = False
+    invalid_scores: bool = False
     duplicate_ids: bool = False
     unscored_rows: int = 0
     scored_ids: frozenset[str] = Field(default_factory=frozenset)
@@ -168,6 +169,8 @@ class StrategyResult(BaseModel):
                 f"claims {self.claimed} scored questions and carries no question "
                 f"rows behind that count, so the number has no witness"
             )
+        if self.invalid_scores:
+            return "carries retrieval scores that disagree with the recorded match level"
         if self.rows_unidentified:
             return (
                 "carries question rows whose ids nobody can read, so nothing says "
@@ -343,6 +346,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
 
     ids: dict[tuple[str, str], list[str]] = {}
     unidentified: set[tuple[str, str]] = set()
+    invalid_scores: set[tuple[str, str]] = set()
     scored_ids: dict[tuple[str, str], set[str]] = {}
     unscored_ids: dict[tuple[str, str], list[str]] = {}
     rows = data.get("questions")
@@ -366,10 +370,21 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
         valid = isinstance(qid, str) and bool(qid.strip())
         if not valid:
             unidentified.add(pair)
-        if row.get("match_level") == "unscored":
+        level = row.get("match_level")
+        recall = row.get("recall_at_k")
+        if level == "unscored":
+            if recall is not None:
+                invalid_scores.add(pair)
             if valid:
                 unscored_ids[pair].append(qid)
             continue
+        # Historical rows predate match_level. A current row needs a measured score.
+        if "match_level" in row and (
+            level not in ("chunk", "section", "document")
+            or type(recall) not in (int, float)
+            or not 0 <= recall <= 1
+        ):
+            invalid_scores.add(pair)
         # `str()` maps null to "None", the same text a real id of "None" gives,
         # so two different question sets hashed alike. JSON keeps them apart.
         ids[pair].append(json.dumps(qid))
@@ -387,6 +402,7 @@ def _rows_by_pair(data: dict) -> dict[tuple[str, str], dict]:
             "row_count": len(scored),
             "row_digest": question_digest(scored),
             "rows_unidentified": pair in unidentified,
+            "invalid_scores": pair in invalid_scores,
             "duplicate_ids": len(scored_set | unscored_set) < len(scored) + len(unscored_ids[pair]),
             "unscored_rows": len(unscored_set - scored_set),
             "scored_ids": scored_set,

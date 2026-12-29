@@ -111,8 +111,11 @@ Those calls cost money in `retriever-lab` and in `optimize`:
 - QISS, when `KB_ARENA_QISS_DECOMPOSE` is on.
 - An HTTP retriever or plugin that spends its own money.
 
-`KB_ARENA_BENCHMARK_COST_CAP_USD` caps the model spend of one run. The default is 10, and 0
-means no cap. The cap does not count embedding calls. Calls already in flight finish, so a
+`KB_ARENA_BENCHMARK_COST_CAP_USD` limits model costs that KB Arena records.
+The default is 10 USD. Set it to 0 to disable the limit. Set a separate limit
+at the HTTP service for its own charges. The meter excludes embeddings and
+costs that a plugin does not report. A plugin must report its total cost per
+query, including calls through `LLMClient`. Calls already in flight finish, so a
 run can end a little over the cap. A stopped run records `stopped_by_cost_cap: true`. It is
 not a complete run.
 

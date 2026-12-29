@@ -20,6 +20,7 @@ from common import (
     StudyInterruptedError,
     check_run,
     claude,
+    digest,
     exclusive_run,
     load_docs,
     read_rows,
@@ -52,6 +53,9 @@ def main(corpus: str) -> None:
     out = RESULTS / f"one-search-answers-{corpus}.jsonl"
     rows = read_rows(out)
     check_run(rows, identity)
+    rankings_id = digest(rankings)
+    if any(r.get("rankings_id") != rankings_id for r in rows):
+        raise ValueError("Single-search rankings changed since answer generation")
     done = unique_rows(rows, "id", "arm")
     if any(
         row["model"] != AGENT_MODEL or row["error"] not in (None, "timeout")
@@ -88,7 +92,7 @@ def main(corpus: str) -> None:
 
     jobs = [(q, arm) for q in study_sample(corpus) for arm in ARMS if (q["id"], arm) not in done]
     for q, arm in jobs:
-        rows.append({**answer(q, arm), "study_id": identity})
+        rows.append({**answer(q, arm), "study_id": identity, "rankings_id": rankings_id})
         check_run(rows, identity)
         save_rows(out, rows)
     rows = read_rows(out)

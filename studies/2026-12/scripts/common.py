@@ -198,6 +198,7 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
     output = exc.stdout or b""
     if isinstance(output, bytes):
         output = output.decode(errors="replace")
+    runtime = None
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -205,6 +206,10 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
             continue
         if not isinstance(event, dict):
             continue
+        if event.get("type") in {"result", "error"} or event.get("api_error_status"):
+            raise StudyInterruptedError(
+                "Launcher timed out after a provider result or error"
+            ) from exc
         resolved = event.get("model")
         if (
             event.get("type") == "system"
@@ -213,7 +218,9 @@ def verify_started_timeout(exc: subprocess.TimeoutExpired, model: str) -> dict:
             and (resolved == model or resolved.startswith(model + "-"))
             and event.get("claude_code_version")
         ):
-            return {"resolved_model": resolved, "cli_version": event["claude_code_version"]}
+            runtime = {"resolved_model": resolved, "cli_version": event["claude_code_version"]}
+    if runtime:
+        return runtime
     raise StudyInterruptedError("Claude Code timed out before reporting model startup") from exc
 
 
@@ -253,7 +260,10 @@ def claude(
         if event.get("type") == "system" and event.get("subtype") == "init":
             init = event
         elif event.get("type") == "user":
-            timeouts += line.count("search timed out") + line.count("Command timed out")
+            for block in event.get("message", {}).get("content", []):
+                if isinstance(block, dict) and block.get("is_error"):
+                    message = str(block.get("content", ""))
+                    timeouts += int("search timed out" in message or "Command timed out" in message)
         elif event.get("type") == "assistant":
             calls += [
                 {"tool": b["name"], "input": json.dumps(b["input"])}

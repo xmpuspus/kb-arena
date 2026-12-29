@@ -33,4 +33,4 @@ class RetrievalTrace(BaseModel):
     top_k: int = 5
     # Plugins report totals for this query, including any calls through LLMClient.
     retrieval_tokens: int = Field(default=0, ge=0)
-    retrieval_cost_usd: float = Field(default=0.0, ge=0)
+    retrieval_cost_usd: float = Field(default=0.0, ge=0, allow_inf_nan=False)

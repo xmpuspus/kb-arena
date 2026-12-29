@@ -101,7 +101,10 @@ def answers(corpus: str) -> list[dict]:
     if set(one) != {(qid, arm) for qid in ids for arm in ("bm25", "dense", "hybrid")}:
         raise ValueError(f"Incomplete one-search answer checkpoint for {corpus}")
     check_run([*sources, *one.values()], study_id(corpus))
+    rankings_id = digest(read_rows(RESULTS / f"one-search-{corpus}.jsonl"))
     for r in one.values():
+        if r.get("rankings_id") != rankings_id:
+            raise ValueError("Single-search rankings changed since answer generation")
         if r["model"] != AGENT_MODEL or r["error"] not in (None, "timeout"):
             raise ValueError(f"Unexpected model or error for {r['id']}")
         rows.append({"key": f"{r['arm']}|1|{r['id']}", "id": r["id"], "text": r["answer"]})
@@ -225,6 +228,8 @@ def validate_grades(
     if keys - expected or any(row.get("grade") not in GRADES for row in rows):
         raise ValueError("Unexpected or invalid grade in the checkpoint")
     if judged_keys is not None:
+        if any(row["grade"] != "no answer" for row in rows if row["key"] not in judged_keys):
+            raise ValueError("An empty answer must receive the grade 'no answer'")
         if any((row.get("automatic") is True) != (row["key"] not in judged_keys) for row in rows):
             raise ValueError("Recorded grades do not match the empty answer records")
         judged = [{**row, "study_id": identity} for row in rows if row["key"] in judged_keys]

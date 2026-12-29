@@ -365,6 +365,28 @@ async def test_lab_keeps_separate_matches_for_repeated_chunk_ids(monkeypatch, tm
     assert row["match_classes"] == {"strict": 1, "parent": 0, "doc": 0, "unmapped": 1}
 
 
+async def test_lab_counts_only_the_requested_ranks(monkeypatch, tmp_path):
+    question = _three()[0]
+    question.expected_chunks = ["hit"]
+    trace = RetrievalTrace(
+        query="q", retrieved=[_chunk(str(i)) for i in range(5)] + [_chunk("hit")]
+    )
+    answer = AnswerResult(answer="", strategy="paid", retrieval=trace)
+    strategy = SimpleNamespace(name="paid", query=AsyncMock(return_value=answer))
+    _, data = await _lab(monkeypatch, tmp_path, [strategy], [question], cap=0.0)
+    row = data["questions"][0]
+    assert len(row["retrieved"]) == 5
+    assert not row["recall_at_k"] and not row["match_classes"]["strict"]
+
+
+def test_blank_judgments_and_invalid_plugin_costs():
+    data = _question("q", []).model_dump()
+    question = Question(**{**data, "expected_chunks": [""], "judged_negatives": [" "]})
+    assert retriever_lab._match_level(question) == "unscored"
+    with pytest.raises(ValueError):
+        RetrievalTrace(query="q", retrieval_cost_usd=float("inf"))
+
+
 def test_a_stored_label_with_the_qna_prefix_still_matches():
     m = compute_all(retrieved=[QNA], expected_ids={"qna::doc::sec::0"}, k=5)
     assert m.recall_at_k == 1.0
@@ -539,6 +561,13 @@ def _problems(tmp_path, data, live=None):
     return _measurement_problems(bundle, tmp_path, live)
 
 
+@pytest.mark.parametrize(("index", "value"), [(0, None), (0, True), (-1, 0.0)])
+def test_evidence_rejects_inconsistent_recall(tmp_path, index, value):
+    data = _lab_file(unscored=1, scored=2)
+    data["questions"][index]["recall_at_k"] = value
+    assert "match level" in _problems(tmp_path, data)[0]
+
+
 def test_the_evidence_bundle_accepts_a_whole_run_with_an_unscored_question(tmp_path):
     assert _problems(tmp_path, _lab_file(unscored=1, scored=2)) == []
     assert "scored 2 of the 3" in _problems(tmp_path, _lab_file(unscored=0, scored=2))[0]
@@ -565,6 +594,7 @@ def test_the_evidence_bundle_refuses_strategies_scoring_different_question_ids(t
         rows[-1]["match_level"],
         rows[0]["match_level"],
     )
+    rows[-1]["recall_at_k"] = rows[0].pop("recall_at_k")
     assert "different question IDs" in _problems(tmp_path, data)[0]
 
 

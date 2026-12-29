@@ -695,7 +695,7 @@ async def _run_corpora_loop(
                     metadata=c.metadata,
                     judged_nonrelevant=negatives,
                 )
-                for c in trace.retrieved
+                for c in trace.retrieved[:top_k]
             ]
 
             return {
@@ -727,7 +727,7 @@ async def _run_corpora_loop(
                         "is_hit": classification != "unmapped",
                         "match": classification,
                     }
-                    for c, classification in zip(trace.retrieved, classes, strict=True)
+                    for c, classification in zip(trace.retrieved[:top_k], classes, strict=True)
                 ],
             }
 

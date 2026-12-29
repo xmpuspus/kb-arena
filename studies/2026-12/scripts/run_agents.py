@@ -153,11 +153,16 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
         searches = 0
         if arm == "index":
             events = receipt.read_text().splitlines() if receipt.exists() else []
-            searches = len(events) // 2
-            expected = ["start", "0"] * searches
-            if events != expected and not (
-                run["output"] is None and events == [*expected, "start"]
-            ):
+            pending = 0
+            for event in events:
+                if event == "start":
+                    pending += 1
+                elif event == "0" and pending:
+                    pending -= 1
+                    searches += 1
+                else:
+                    raise StudyInterruptedError("Index query failed. Check the search server.")
+            if pending and run["output"] is not None:
                 raise StudyInterruptedError(
                     "Index query failed. Retry after checking the search server."
                 )
