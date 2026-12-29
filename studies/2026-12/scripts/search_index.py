@@ -9,8 +9,10 @@ from __future__ import annotations
 import hashlib
 import re
 import sys
+import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
@@ -100,11 +102,18 @@ class Index:
         digest = hashlib.sha256("\0".join([MODEL, REVISION, *texts]).encode()).hexdigest()[:16]
         cache = WORK / f"vectors-{digest}.npy"
         if cache.exists():
-            return np.load(cache)
+            try:
+                return np.load(cache)
+            except (EOFError, ValueError):
+                # A cache from an older runner may have stopped during a write.
+                pass
         start = time.time()
         vectors = self.model.encode(texts, batch_size=64, normalize_embeddings=True)
         WORK.mkdir(parents=True, exist_ok=True)
-        np.save(cache, vectors)
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            staged = Path(folder) / cache.name
+            np.save(staged, vectors)
+            staged.replace(cache)
         print(f"embedded {len(texts)} chunks in {time.time() - start:.0f}s", flush=True)
         return vectors
 

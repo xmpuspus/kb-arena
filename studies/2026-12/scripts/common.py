@@ -195,12 +195,22 @@ def native(runtime: str, args: list[str], **kwargs) -> subprocess.CompletedProce
     return result
 
 
-def claude(prompt: str, *args: str, cwd: Path, model: str, timeout: int = 900) -> dict:
+def claude(
+    prompt: str,
+    *args: str,
+    cwd: Path,
+    model: str,
+    timeout: int = 900,
+    search_receipt: Path | None = None,
+) -> dict:
     """One Claude Code session with no user settings, plugins, memory or API key.
 
     Returns the final result event, plus the tool calls it made.
     """
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    env.pop("KB_STUDY_SEARCH_RECEIPT", None)
+    if search_receipt is not None:
+        env["KB_STUDY_SEARCH_RECEIPT"] = str(search_receipt)
     # Grep stops after 20 seconds by default. On a slow disk that fails a search over 28,481
     # files, and the session then looks like a search that found nothing.
     env["CLAUDE_CODE_GLOB_TIMEOUT_SECONDS"] = "120"

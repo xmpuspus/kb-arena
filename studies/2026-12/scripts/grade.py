@@ -143,7 +143,7 @@ def ask_claude(prompt: str) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         args = ("--tools", "", "--json-schema", json.dumps(SCHEMA))
         run = claude(prompt, *args, cwd=Path(folder), model=WRITER_MODEL, timeout=600)
-    return run["output"]
+    return run
 
 
 def grade_sample(answers: list[dict], grader: str) -> list[dict]:
@@ -165,7 +165,9 @@ def main(corpus: str, grader: str) -> None:
     out = RESULTS / f"grades-{corpus}-{grader}.jsonl"
     saved = read_rows(out)
     identity = grading_id(questions, rows, grader)
-    done = validate_grades(saved, {r["key"] for r in rows}, identity)
+    expected = {r["key"] for r in rows}
+    judged_keys = {r["key"] for r in rows if r["text"].strip()} if grader == "claude" else set()
+    done = validate_grades(saved, expected, identity, judged_keys=judged_keys)
     # An empty answer comes from a failed run. It needs no grader to be a miss.
     empty = [r for r in rows if not r["text"].strip() and r["key"] not in done]
     todo = [r for r in rows if r["text"].strip() and r["key"] not in done]
@@ -183,28 +185,43 @@ def main(corpus: str, grader: str) -> None:
                 for n, r in enumerate(batch)
             ]
         )
-        reply = (ask_codex if grader == "codex" else ask_claude)(f"{RULES}\n{items}")
+        prompt = f"{RULES}\n{items}"
+        runtime = {}
+        if grader == "codex":
+            reply = ask_codex(prompt)
+        else:
+            result = ask_claude(prompt)
+            reply = result["output"]
+            runtime = {k: result.get(k) for k in ("resolved_model", "cli_version")}
         marks = numbered_output(reply, "grades", "item", len(batch))
         if any(item.get("grade") not in GRADES for item in marks.values()):
             raise StudyInterruptedError("Grader returned an unknown grade")
-        return [{"key": r["key"], "grade": marks[n]["grade"]} for n, r in enumerate(batch)]
+        return [
+            {"key": r["key"], "grade": marks[n]["grade"], **runtime} for n, r in enumerate(batch)
+        ]
 
     if empty:
         saved.extend({"key": r["key"], "grade": "no answer", "grading_id": identity} for r in empty)
         save_rows(out, saved)
     for batch in batches:
         saved.extend({**row, "grading_id": identity} for row in grade(batch))
+        validate_grades(saved, expected, identity, judged_keys=judged_keys)
         save_rows(out, saved)
     print(corpus, grader, len(read_rows(out)), "of", len(rows), "graded")
 
 
-def validate_grades(rows: list[dict], expected: set[str], identity: str) -> set[str]:
+def validate_grades(
+    rows: list[dict], expected: set[str], identity: str, *, judged_keys: set[str] | None = None
+) -> set[str]:
     if any(r.get("grading_id") != identity for r in rows):
         raise ValueError("Grader, reference, or candidate answers changed")
     by_key = unique_rows(rows, "key")
     keys = {key[0] for key in by_key}
     if keys - expected or any(row.get("grade") not in GRADES for row in rows):
         raise ValueError("Unexpected or invalid grade in the checkpoint")
+    if judged_keys:
+        judged = [{**row, "study_id": identity} for row in rows if row["key"] in judged_keys]
+        check_run(judged, identity)
     return keys
 
 

@@ -2,10 +2,12 @@
 
 import importlib
 import json
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 
@@ -13,7 +15,7 @@ import pytest
 def study(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "studies" / "2026-12" / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
-    names = ("common", "run_agents", "grade", "summarize", "write_questions")
+    names = ("common", "run_agents", "grade", "summarize", "write_questions", "search_index")
     return SimpleNamespace(**{name: importlib.import_module(name) for name in names})
 
 
@@ -213,3 +215,143 @@ def test_grading_quotes_answers_and_rejects_reuse_after_answer_change(study, tmp
     row["text"] = "gold"
     with pytest.raises(ValueError, match="changed"):
         grader.main("wixqa", "codex")
+
+
+def test_index_requires_receipt_from_successful_search(study, tmp_path, monkeypatch):
+    runner = study.run_agents
+    monkeypatch.setattr(runner, "WORK", tmp_path / "work")
+    monkeypatch.setattr(runner.settings, "datasets_path", str(tmp_path))
+    raw = tmp_path / "wixqa/raw"
+    raw.mkdir(parents=True)
+    (raw / "one.md").write_text("Title\nText")
+    curl = tmp_path / "curl"
+    curl.write_text("#!/bin/sh\nexit ${FAKE_SEARCH_STATUS:-0}\n")
+    curl.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    folder, names = runner.exam_folder("wixqa", "index", "test")
+
+    def mock_agent(*_, search_receipt, **kwargs):
+        if os.environ.get("FAKE_SEARCH_STATUS") != "skip":
+            subprocess.run(
+                ["./search", "question"],
+                cwd=kwargs["cwd"],
+                env={**os.environ, "KB_STUDY_SEARCH_RECEIPT": str(search_receipt)},
+                check=False,
+            )
+        return {
+            "calls": [{"tool": "Bash", "input": json.dumps({"command": "./search question"})}],
+            "output": {"files": [], "answer": "a"},
+        }
+
+    monkeypatch.setattr(runner, "claude", mock_agent)
+    monkeypatch.setenv("FAKE_SEARCH_STATUS", "7")
+    with pytest.raises(study.common.StudyInterruptedError, match="Index query failed"):
+        runner.ask(_question("q"), "wixqa", "index", 1, folder, names)
+    monkeypatch.setenv("FAKE_SEARCH_STATUS", "skip")
+    with pytest.raises(study.common.StudyInterruptedError, match="without a successful query"):
+        runner.ask(_question("q"), "wixqa", "index", 1, folder, names)
+    monkeypatch.setenv("FAKE_SEARCH_STATUS", "0")
+    assert runner.ask(_question("q"), "wixqa", "index", 1, folder, names)["searches"] == 1
+
+
+def test_embeddings_interruption_keeps_cache_retryable(study, tmp_path, monkeypatch):
+    index = study.search_index
+    monkeypatch.setattr(index, "WORK", tmp_path)
+    instance = index.Index.__new__(index.Index)
+    vectors = np.array([[0.0, 1.0]])
+    instance.model = SimpleNamespace(encode=lambda *args, **kwargs: vectors)
+
+    def interrupt(path, _):
+        path.write_bytes(b"partial cache")
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(index.np, "save", interrupt)
+        with pytest.raises(InterruptedError):
+            instance._embed(["first"])
+    assert not list(tmp_path.iterdir())
+    np.testing.assert_array_equal(instance._embed(["first"]), vectors)
+    (next(tmp_path.glob("vectors-*.npy"))).write_bytes(b"partial cache")
+    np.testing.assert_array_equal(instance._embed(["first"]), vectors)
+    instance.model = None
+    np.testing.assert_array_equal(instance._embed(["first"]), vectors)
+
+
+def test_wix_summary_reports_both_groups_separately(study, tmp_path, monkeypatch):
+    summary = study.summarize
+    ids = [f"wixqa-{kind}-{n}" for kind in ("expert", "chat") for n in range(2)]
+    monkeypatch.setattr(summary, "study_sample", lambda _: [_question(q) for q in ids])
+    monkeypatch.setattr(summary, "study_id", lambda _: "test")
+    monkeypatch.setattr(summary, "RESULTS", tmp_path)
+    for arm, hit in (("files", "expert"), ("index", "chat")):
+        study.common.save_rows(
+            tmp_path / f"agent-wixqa-{arm}.jsonl",
+            [
+                {
+                    "id": q,
+                    "repeat": repeat,
+                    "arm": arm,
+                    "model": study.common.AGENT_MODEL,
+                    "resolved_model": "model",
+                    "cli_version": "1",
+                    "study_id": "test",
+                    "error": None,
+                    "found": ["one"] if f"-{hit}-" in q else [],
+                    "seconds": 1,
+                    "tool_calls": 1,
+                    "calls_outside_the_folder": 0,
+                    "searches": int(arm == "index"),
+                }
+                for q in ids
+                for repeat in study.common.REPEATS
+            ],
+        )
+    study.common.save_rows(
+        tmp_path / "one-search-wixqa.jsonl",
+        [
+            {
+                "id": q,
+                "study_id": "test",
+                "found": {a: ["one"] for a in ("bm25", "dense", "hybrid")},
+            }
+            for q in ids
+        ],
+    )
+    (tmp_path / "builds/wixqa-unverified").mkdir(parents=True)
+    result = summary.summarize("wixqa")["by_split"]
+    assert set(result) == {"ExpertWritten", "Simulated"}
+    for label, gap in (("ExpertWritten", 1.0), ("Simulated", -1.0)):
+        assert result[label]["questions"] == 2
+        assert result[label]["found_files_only_minus"]["index"]["gap"] == gap
+        assert "wixqa-unverified" not in result[label]["found_at_5"]
+
+
+def test_second_grader_keeps_its_runtime_and_rejects_mixed_batches(study, tmp_path, monkeypatch):
+    grader = study.grade
+    monkeypatch.setattr(grader, "RESULTS", tmp_path)
+    monkeypatch.setattr(grader, "BATCH", 1)
+    monkeypatch.setattr(grader, "SECOND_GRADER_SHARE", 1)
+    ids = ("q1", "q2")
+    monkeypatch.setattr(
+        grader, "study_sample", lambda _: [{**_question(q), "answer": "gold"} for q in ids]
+    )
+    monkeypatch.setattr(
+        grader, "answers", lambda _: [{"key": f"files|1|{q}", "id": q, "text": "gold"} for q in ids]
+    )
+    runtime_versions = iter(("1", "2", "1"))
+
+    def judge(*_, **kwargs):
+        return {
+            "output": {"grades": [{"item": 0, "grade": "correct"}]},
+            "resolved_model": kwargs["model"],
+            "cli_version": next(runtime_versions),
+        }
+
+    monkeypatch.setattr(grader, "claude", judge)
+    with pytest.raises(ValueError, match="inconsistent"):
+        grader.main("wixqa", "claude")
+    path = tmp_path / "grades-wixqa-claude.jsonl"
+    [first] = study.common.read_rows(path)
+    assert (first["resolved_model"], first["cli_version"]) == (grader.WRITER_MODEL, "1")
+    grader.main("wixqa", "claude")
+    assert len(study.common.read_rows(path)) == 2

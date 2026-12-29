@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from statistics import fmean, median
+from statistics import fmean
 
 from common import (
     CORPORA,
@@ -73,21 +73,7 @@ def summarize(corpus: str) -> dict:
     for arm in ("bm25", "dense", "hybrid"):
         found[arm] = {i: recall_at_5(sample[i]["needed"], one[i]["found"][arm]) for i in ids}
 
-    builds = {}
-    for folder in sorted((RESULTS / "builds").glob(f"{corpus}-*")):
-        ranked = unique_rows(read_rows(folder / "scores.jsonl"), "id")
-        if {key[0] for key in ranked} != set(ids):
-            raise ValueError(f"Incomplete search build scores for {folder.name}")
-        scores = {r["id"]: r["recall5"] for r in scored(list(ranked.values()))}
-        record = json.loads((folder / "build.json").read_text())
-        found[folder.name] = scores
-        builds[folder.name] = {
-            "recall_at_5": round(fmean(scores.values()), 4),
-            "any_needed_in_5": round(fmean(v > 0 for v in scores.values()), 4),
-            "its_own_estimate": (record["claim"] or {}).get("expected_share"),
-            "minutes": record["minutes"],
-            "list_price_usd": round(record["list_price_usd"], 2),
-        }
+    # Build scores need independently verified corpus and build provenance.
 
     first_rows = read_rows(RESULTS / f"grades-{corpus}-codex.jsonl")
     second_rows = read_rows(RESULTS / f"grades-{corpus}-claude.jsonl")
@@ -96,12 +82,44 @@ def summarize(corpus: str) -> dict:
         for grader, rows in (("codex", first_rows), ("claude", second_rows)):
             selected = grade_sample(answer_rows, grader)
             expected = {r["key"] for r in selected}
-            if validate_grades(rows, expected, grading_id(sample, selected, grader)) != expected:
+            judged = (
+                {r["key"] for r in selected if r["text"].strip()} if grader == "claude" else set()
+            )
+            grading = grading_id(sample, selected, grader)
+            if validate_grades(rows, expected, grading, judged_keys=judged) != expected:
                 raise ValueError(f"Incomplete grades for {corpus} {grader}")
+    if corpus == "wixqa":
+        return {
+            "by_split": {
+                label: summarize_scores(
+                    [qid for qid in ids if qid.startswith(prefix)],
+                    found,
+                    agents,
+                    first_rows,
+                    second_rows,
+                )
+                for label, prefix in (
+                    ("ExpertWritten", "wixqa-expert-"),
+                    ("Simulated", "wixqa-chat-"),
+                )
+            }
+        }
+    return summarize_scores(ids, found, agents, first_rows, second_rows)
+
+
+def summarize_scores(ids, found, agents, first_rows, second_rows) -> dict:
+    selected_ids = set(ids)
+    agents = {arm: [r for r in rows if r["id"] in selected_ids] for arm, rows in agents.items()}
+    first = {
+        r["key"]: r["grade"] for r in first_rows if r["key"].rsplit("|", 1)[-1] in selected_ids
+    }
+    second = {
+        r["key"]: r["grade"] for r in second_rows if r["key"].rsplit("|", 1)[-1] in selected_ids
+    }
     grades = defaultdict(list)
-    for r in first_rows:
-        arm, _, question = r["key"].split("|")
-        grades[arm].append((question, r["grade"]))
+    for key, grade in first.items():
+        arm, _, question = key.split("|")
+        grades[arm].append((question, grade))
     correct = {
         arm: by_question([{"id": q, "ok": g == "correct"} for q, g in marks], "ok")
         for arm, marks in grades.items()
@@ -114,8 +132,6 @@ def summarize(corpus: str) -> dict:
             if other != base
         }
 
-    second = {r["key"]: r["grade"] for r in second_rows}
-    first = {r["key"]: r["grade"] for r in first_rows}
     both = [k for k in second if k in first]
 
     return {
@@ -136,7 +152,6 @@ def summarize(corpus: str) -> dict:
             if both
             else None,
         },
-        "builds": builds,
         "runs": {
             a: {
                 "rows": len(rows),
@@ -146,7 +161,6 @@ def summarize(corpus: str) -> dict:
                     for n in sorted({r["repeat"] for r in rows})
                 ],
                 "searches_that_timed_out": sum(r.get("search_timeouts", 0) for r in rows),
-                "median_seconds": round(median(r["seconds"] for r in rows), 1),
                 "mean_tool_calls": round(fmean(r["tool_calls"] for r in rows), 1),
                 "mean_tokens_in": optional_mean(rows, "tokens_in", 0),
                 "mean_list_price_usd": optional_mean(rows, "list_price_usd", 4),

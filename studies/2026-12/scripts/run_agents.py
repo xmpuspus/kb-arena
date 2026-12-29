@@ -105,7 +105,15 @@ def exam_folder(corpus: str, arm: str, identity: str) -> tuple[Path, dict[str, s
     if arm == "index":
         script = folder / "search"
         url = f"http://127.0.0.1:{PORTS[corpus]}/search/{identity}"
-        script.write_text(f'#!/bin/sh\nexec curl -sf -m 60 --data-binary "$*" {url}\n')
+        script.write_text(
+            "#!/bin/sh\n"
+            "receipt=${KB_STUDY_SEARCH_RECEIPT:-}\n"
+            'if [ -n "$receipt" ]; then printf "start\\n" >> "$receipt" || exit 1; fi\n'
+            f'curl -sf -m 60 --data-binary "$*" {url}\n'
+            "rc=$?\n"
+            'if [ -n "$receipt" ]; then printf "%s\\n" "$rc" >> "$receipt" || exit 1; fi\n'
+            'exit "$rc"\n'
+        )
         script.chmod(0o755)
         subprocess.run([script, "test"], check=True, capture_output=True, timeout=65)
     return folder, {Path(name).stem: path.stem for name, path in names.items()}
@@ -126,12 +134,33 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
         count=len(names), what=WHAT[corpus], how=HOW.get(arm, ""), question=q["question"]
     )
     start = time.monotonic()
-    try:
-        run = claude(
-            prompt, *TOOLS[arm], "--json-schema", schema(arm != "memory"), cwd=folder, model=model
-        )
-    except subprocess.TimeoutExpired:
-        run = {"output": None, "ended": "timeout", "calls": []}
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        receipt = Path(tmp) / "search"
+        try:
+            run = claude(
+                prompt,
+                *TOOLS[arm],
+                "--json-schema",
+                schema(arm != "memory"),
+                cwd=folder,
+                model=model,
+                search_receipt=receipt if arm == "index" else None,
+            )
+        except subprocess.TimeoutExpired:
+            run = {"output": None, "ended": "timeout", "calls": []}
+        searches = 0
+        if arm == "index":
+            events = receipt.read_text().splitlines() if receipt.exists() else []
+            searches = len(events) // 2
+            expected = ["start", "0"] * searches
+            if events != expected and not (
+                run["output"] is None and events == [*expected, "start"]
+            ):
+                raise StudyInterruptedError(
+                    "Index query failed. Retry after checking the search server."
+                )
+            if run["output"] is not None and not searches:
+                raise StudyInterruptedError("Index arm finished without a successful query")
     output = run.pop("output")
     calls = run.pop("calls")
     row["seconds"] = round(time.monotonic() - start, 1)
@@ -153,16 +182,13 @@ def ask(q: dict, corpus: str, arm: str, repeat: int, folder: Path, names: dict) 
     outside = [c for c in calls if call_leaves_exam(c, folder)]
     if outside:
         raise StudyInterruptedError("Tool call referred to a path outside the exam folder")
-    used_index = any(c["tool"] == "Bash" and "./search" in c["input"] for c in calls)
-    if arm == "index" and row["error"] is None and not used_index:
-        raise StudyInterruptedError("Index arm finished without querying the index")
     return {
         **row,
         "found": found,
         "recall5": None if arm == "memory" else recall_at_5(q["needed"], found),
         "answer": answer,
         "tool_calls": len(calls),
-        "searches": sum("./search" in c["input"] for c in calls),
+        "searches": searches,
         "calls_outside_the_folder": len(outside),
         **{
             k: run[k]
