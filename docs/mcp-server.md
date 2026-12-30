@@ -26,7 +26,7 @@ original message. Below, "raises" always means the client sees a
 pip install 'kb-arena[mcp]'
 ```
 
-The extra installs `mcp==2.1.1`, which needs `sse-starlette>=3.0.0`. The core
+The extra installs `mcp==2.4.1`, which needs `sse-starlette>=3.0.0`. The core
 package already pins `sse-starlette==3.4.10` in its own dependencies, for
 this reason, so the two requirements resolve to one version.
 
