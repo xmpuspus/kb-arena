@@ -47,7 +47,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Starlette 1.4 TestClient imports httpx2 and only retains httpx as a deprecated fallback.
-dev = ["pytest==8.3.4", "ruff==0.8.6", "pytest-asyncio==0.24.0", "httpx2==2.18.4"]
+dev = ["pytest==9.0.3", "ruff==0.8.6", "pytest-asyncio==0.24.0", "httpx2==2.18.4"]
 pdf = ["PyMuPDF==1.25.3"]
 docx = ["mammoth==1.8.0"]
 web = ["httpx==0.28.1"]
