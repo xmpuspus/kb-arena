@@ -4,6 +4,8 @@ import json
 import lzma
 import random
 import runpy
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -51,3 +53,38 @@ def test_changed_snapshot_is_rejected(tmp_path):
     changed.write_bytes(lzma.compress(json.dumps(data).encode()))
     with pytest.raises(ValueError, match="differ"):
         replay["load"](changed)
+
+
+def test_changes_count_distinct_references_in_the_first_five(capsys):
+    row = {"needed": ["a", "a", "b"], "dense": ["a", "b"]}
+    rows = [
+        {**row, "id": "techqa-loss", "hybrid": ["a", "a", "x", "y", "z", "b"]},
+        {**row, "id": "techqa-tie", "hybrid": ["b", "a"]},
+        {**row, "id": "techqa-gain", "dense": ["a"], "hybrid": ["a", "b"]},
+    ]
+    replay["show_changes"](rows, "dense", "hybrid")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-2] == "TechQA: 1 improved, 1 worse, 1 tied"
+    assert lines[-1].split(": ")[1] == "techqa-loss"
+
+
+def test_changes_cli_lists_every_regression_in_the_snapshot():
+    output = subprocess.check_output(
+        [sys.executable, str(REPLAY), "--changes", "dense", "hybrid"], text=True
+    )
+    lines = output.splitlines()
+    assert "dense -> hybrid" in lines[0]
+    assert lines[1::2] == [
+        "Wix tickets: 20 improved, 23 worse, 157 tied",
+        "Wix simulated chats: 25 improved, 19 worse, 156 tied",
+        "TechQA: 39 improved, 38 worse, 533 tied",
+    ]
+    rows = replay["load"]()["one_search"]
+    for line, prefix in zip(lines[2::2], ("wixqa-expert-", "wixqa-chat-", "techqa-"), strict=True):
+        assert line.split(": ")[1].split() == [
+            row["id"]
+            for row in rows
+            if row["id"].startswith(prefix)
+            and replay["recall"](row, "hybrid") < replay["recall"](row, "dense")
+        ]
+    assert "wixqa-expert-155" in output

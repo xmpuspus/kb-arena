@@ -60,16 +60,36 @@ def comparison(label, left, right):
     )
 
 
-def report(data):
-    rows = data["one_search"]
-    print("Single search | Share of reference documents found in the first five")
-    print("Collection              n     BM25      BGE   Fusion")
+def collections(rows):
     for title, prefix in (
         ("Wix tickets", "wixqa-expert-"),
         ("Wix simulated chats", "wixqa-chat-"),
         ("TechQA", "techqa-"),
     ):
-        group = [r for r in rows if r["id"].startswith(prefix)]
+        yield title, [r for r in rows if r["id"].startswith(prefix)]
+
+
+def show_changes(rows, before, after):
+    print(f"Single search | Recall@5 per question | {before} -> {after}")
+    for title, group in collections(rows):
+        improved = 0
+        worse = []
+        for row in group:
+            delta = recall(row, after) - recall(row, before)
+            if delta > 0:
+                improved += 1
+            elif delta < 0:
+                worse.append(row["id"])
+        tied = len(group) - improved - len(worse)
+        print(f"{title}: {improved} improved, {len(worse)} worse, {tied} tied")
+        print("  Worse (inspect with --question):", " ".join(worse) or "-")
+
+
+def report(data):
+    rows = data["one_search"]
+    print("Single search | Share of reference documents found in the first five")
+    print("Collection              n     BM25      BGE   Fusion")
+    for title, group in collections(rows):
         means = [fmean(recall(r, arm) for r in group) for arm in METHODS]
         print(f"{title:<20} {len(group):4}  " + "   ".join(f"{m:6.1%}" for m in means))
     print("\nWix agent pilot         n    Files    Index     Gap   95% range (points)")
@@ -98,10 +118,20 @@ def inspect_question(row):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--question", help="Inspect one saved ranking, e.g. wixqa-expert-000")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--changes",
+        nargs=2,
+        choices=METHODS,
+        metavar=("BEFORE", "AFTER"),
+        help="Compare recall@5 and list regressions between bm25, dense or hybrid",
+    )
+    mode.add_argument("--question", help="Inspect one saved ranking, e.g. wixqa-expert-000")
     args = parser.parse_args()
     data = load()
-    if args.question:
+    if args.changes:
+        show_changes(data["one_search"], *args.changes)
+    elif args.question:
         questions = {r["id"]: r for r in data["one_search"]}
         if args.question not in questions:
             parser.error("Unknown question ID")
