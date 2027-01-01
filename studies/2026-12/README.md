@@ -20,6 +20,19 @@ article fourth. The embedding search returned articles about billing, invoices,
 regional settings, multilingual sites and music. Combining the lists brought
 the Events article back at rank three.
 
+To find regressions across all three collections, choose two of `bm25`,
+`dense` and `hybrid` in before-and-after order.
+
+```sh
+python3 studies/2026-12/replay.py --changes dense hybrid
+python3 studies/2026-12/replay.py --question wixqa-expert-155
+```
+
+On TechQA, average recall@5 rises from 66.7% to 66.9%, yet 39 questions
+improve and 38 get worse. The listed IDs include partial losses such as
+Wix ticket 155, where hybrid finds one of the two references dense found.
+These changes measure retrieval only. They cannot establish answer quality.
+
 Each question gets credit for the fraction of distinct reference documents in
 its first five results. A question with two references and one hit scores 0.5.
 Other documents might answer the question without earning credit.
